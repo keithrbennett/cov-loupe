@@ -273,7 +273,8 @@ The guides below are also published as a website at **[https://keithrbennett.git
 
 - [CLI Fallback for LLMs](docs/user/CLI_FALLBACK_FOR_LLMS.md) - When MCP isn't available
 - [Test Coverage Analysis Prompt](docs/user/prompts/test-coverage-analysis-prompt.md) - Full, risk-ranked analysis of your test suite by logical area
-- [Sample MCP Prompts](docs/user/prompts/README.md) - Ready-to-use ChatGPT/Claude/Gemini prompts
+- [AI Assistant Prompts](docs/user/examples/ai-assistant-prompts.md) - Short prompts for explaining and ranking coverage gaps
+- [Prompt Library](docs/user/prompts/README.md) - Long prompts that produce complete coverage reports
 - [Migration Guides](docs/user/migrations/README.md)
     - [Migrate to v7](docs/user/migrations/MIGRATING_TO_V7.md)
     - [Migrate to v6](docs/user/migrations/MIGRATING_TO_V6.md)

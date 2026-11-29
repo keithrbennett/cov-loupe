@@ -40,7 +40,7 @@ Links to related code, issues, documentation, or other ADRs.
 
 ADRs are organized by topic area rather than chronologically:
 
-- [Application Architecture](application-architecture.md) - Dual-mode operation (CLI/MCP) and context-aware error handling
+- [Application Architecture](application-architecture.md) - Dual-mode operation (CLI/MCP), shared resource identifiers, MCP text responses, and context-aware error handling
 - [Coverage Data Quality](coverage-data-quality.md) - Staleness detection system
 - [Dependency Locking](dependency-locking.md) - Gemfile.lock tracking vs. CI matrix support, and Dependabot alert coverage
 - [Output Character Mode](output-character-mode.md) - Unicode or ASCII table borders and markers; data is never changed

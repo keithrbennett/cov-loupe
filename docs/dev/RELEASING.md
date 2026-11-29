@@ -89,8 +89,7 @@ commit and push in step 4; neither `release:bump` nor `bin/pre-release-check` ve
 
 - [ ] Create `docs/user/migrations/MIGRATING_TO_V<N>.md` with migration examples for every
   breaking change in `RELEASE_NOTES.md`
-- [ ] Add the guide to the lists in `docs/user/migrations/README.md`, `README.md`,
-  `docs/user/README.md` (the "v2 through vN" text), and `docs/user/INSTALLATION.md`
+- [ ] Add the guide to the lists in `docs/user/migrations/README.md` and `README.md`, and to `docs/user/README.md` (the "v2 through vN" text)
 - [ ] Add the guide to the navigation in `mkdocs.yml`
 - [ ] Search the docs for stale version references (for example, `rg 'v<N-1>' docs README.md`)
 
