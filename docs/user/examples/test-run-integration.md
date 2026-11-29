@@ -9,7 +9,6 @@ Add this to your `spec/spec_helper.rb` to report the files below a coverage thre
 ```ruby
 require 'simplecov'
 SimpleCov.start do
-  skip %r{^spec/}
   cover 'lib/**/*.rb'  # Ensures new/untested files show up with 0%
 end
 
@@ -52,7 +51,6 @@ If your project uses a custom coverage directory:
 ```ruby
 require 'simplecov'
 SimpleCov.start do
-  skip %r{^spec/}
   coverage_dir 'reports/coverage'  # Custom coverage directory
   cover 'lib/**/*.rb'
 end

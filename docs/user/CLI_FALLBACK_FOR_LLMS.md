@@ -23,7 +23,7 @@ The cov-loupe MCP server isn't available. Use the cov-loupe CLI instead:
 - Run `cov-loupe --help` for subcommands and options.
 - Do not retry the MCP server, and do not read coverage.json yourself or estimate coverage
   from source or test files. All coverage data must come from cov-loupe output.
-- validate prints no result; read its exit code (0 pass, 3 fail, 1 data error, 4 bad predicate).
+- validate prints no result; read its exit code (0 pass, 3 fail, 1 data error, 2 usage error, 4 bad predicate).
 - Say in your response that you used the CLI rather than the MCP server.
 ```
 

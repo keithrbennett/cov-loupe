@@ -102,14 +102,7 @@ If you use RVM, see Troubleshooting for [sandboxed environments](TROUBLESHOOTING
 
 ## Upgrading
 
-If you are upgrading from an earlier version of `cov-loupe`, please check the migration guides:
-
-- [Migrating to v7](migrations/MIGRATING_TO_V7.md)
-- [Migrating to v6](migrations/MIGRATING_TO_V6.md)
-- [Migrating to v5](migrations/MIGRATING_TO_V5.md)
-- [Migrating to v4](migrations/MIGRATING_TO_V4.md)
-- [Migrating to v3](migrations/MIGRATING_TO_V3.md)
-- [Migrating to v2](migrations/MIGRATING_TO_V2.md)
+If you are upgrading from an earlier major version of cov-loupe, see the [Migration Guides](migrations/README.md).
 
 ## Next Steps
 

@@ -1,5 +1,7 @@
 # Migration Guides
 
+[Back to main README](../../../README.md)
+
 Upgrade guides for major version changes in cov-loupe.
 
 ## Available Guides
