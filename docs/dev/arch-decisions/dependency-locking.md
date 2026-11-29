@@ -25,7 +25,7 @@ This was revisited after enabling Dependabot alerts (2026-09-23): GitHub's depen
 
 Keep `Gemfile.lock` untracked. The CI-matrix breakage that caused `28e2cff` is unrelated to Dependabot and still fully applies; reintroducing it to close a comparatively narrow alerting gap is a bad trade.
 
-The gap is narrower than "no transitive-dependency vulnerability detection": `.github/workflows/test.yml`'s `security` job already runs `bundle exec bundle audit check --update` on every push/PR, against a `Gemfile.lock` resolved fresh in that job (Ruby 4.0.6). That check covers the full transitive tree, including everything Dependabot's dependency graph currently can't see. What it doesn't do is watch continuously — a CVE published against unchanged code isn't caught until the next push triggers CI, whereas Dependabot alerts re-evaluate the graph as new advisories are published, independent of pushes.
+The gap is narrower than "no transitive-dependency vulnerability detection": `.github/workflows/test.yml`'s `security` job already runs `bundle exec bundle audit check --update` on every push/PR, against a `Gemfile.lock` resolved fresh in that job (Ruby 4.0.10). That check covers the full transitive tree, including everything Dependabot's dependency graph currently can't see. What it doesn't do is watch continuously — a CVE published against unchanged code isn't caught until the next push triggers CI, whereas Dependabot alerts re-evaluate the graph as new advisories are published, independent of pushes.
 
 ### Consequences
 
