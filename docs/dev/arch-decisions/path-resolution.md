@@ -46,7 +46,7 @@ Specifically:
 
 **Benefits:**
 
-- **Simpler code** – No need for path separator normalization logic
+- **Simpler code** – Separators are converted only on Windows, where they are native, never to reconcile paths from another OS
 - **Clearer semantics** – Path matching behavior is more predictable
 - **Fewer edge cases** – No ambiguity around mixed separator styles
 - **Honest API** – We don't promise cross-OS compatibility we can't fully deliver

@@ -47,7 +47,7 @@ A custom DSL would be:
 
 Ruby's sandboxing options are limited:
 
-- `$SAFE` levels were deprecated and removed in Ruby 2.7+
+- `$SAFE` was deprecated in Ruby 2.7 and removed in Ruby 3.0
 - Full VM isolation (Docker, etc.) is too heavy for a CLI tool
 - In-process restrictions are not a security boundary: a predicate runs as ordinary Ruby (via `instance_eval`) with the process's full privileges
 - So cov-loupe does not try to make untrusted code safe; it runs only code the user chose to run
