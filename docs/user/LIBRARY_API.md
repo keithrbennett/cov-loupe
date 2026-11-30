@@ -517,7 +517,7 @@ Returns `Hash`:
 }
 ```
 
-Note: `without_coverage.by_type.not_in_coverage` is `nil` when `file_globs` is empty, since there is then no list of files to check; the other counts are always integers.
+Note: `file_counts.without_coverage.by_type.not_in_coverage` is `nil` when `file_globs` is empty, since there is then no list of files to check; the other counts are always integers.
 
 ## Staleness Detection
 

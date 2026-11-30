@@ -791,7 +791,7 @@ clp -g "lib/**/*.rb,app/**/*.rb" -fJ list > coverage-report.json
 2. Exist in the filesystem
 3. Are NOT in the coverage file
 
-Without globs, this array is empty (no expectations = no violations), while the totals `without_coverage.by_type.not_in_coverage` count is `null`, since no check was made.
+Without globs, this array is empty (no expectations = no violations), while the totals `file_counts.without_coverage.by_type.not_in_coverage` count is `null`, since no check was made.
 
 ### `-l, --log-file PATH`
 

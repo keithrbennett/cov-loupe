@@ -49,11 +49,11 @@ Before you begin the analysis:
 - Get every coverage number from cov-loupe. Do not read `coverage.json`
   directly, and do not estimate coverage by reading tests. Aggregating
   cov-loupe's per-line output into area totals is expected (see Step 4).
-- Prefer the cov-loupe MCP server. If it is unavailable, use the CLI
-  (`cov-loupe`, or `bundle exec cov-loupe` if it is in the Gemfile; run
-  `cov-loupe --help` for usage). Every command needs a subcommand, such as
-  `cov-loupe list -fJ`: put the subcommand first and add `-fJ` after it
-  for JSON output. If it reports "MCP mode takes no
+- Prefer the cov-loupe MCP server. If it is unavailable, or its calls are
+  refused, use the CLI (`cov-loupe`, or `bundle exec cov-loupe` if it is in
+  the Gemfile; run `cov-loupe --help` for usage). Every command needs a
+  subcommand, such as `cov-loupe list -fJ`: put the subcommand first and add
+  `-fJ` after it for JSON output. If it reports "MCP mode takes no
   subcommand", COV_LOUPE_OPTS selects MCP mode; put `-m cli` before the
   subcommand. Say in the report which one you used.
 - Use source and test files only to define the logical areas and to judge the
@@ -110,7 +110,7 @@ never loaded) is not a staleness failure; it is a finding for Step 2.
    `app/**/*.rb,lib/**/*.rb` for Rails.
    Passing `file_globs` makes cov-loupe report matching files that have
    **no** coverage data at all (`not_in_coverage_files` in the list,
-   `without_coverage.by_type.not_in_coverage` in totals);
+   `file_counts.without_coverage.by_type.not_in_coverage` in totals);
    these are files never loaded by the suite and are often the biggest real
    gap.
 2. Get the full file list as JSON, sorted ascending (worst first).
@@ -200,9 +200,10 @@ your selection in the report.
 For each selected file or area:
 
 1. Get the uncovered lines (`file_uncovered_lines` /
-   `cov-loupe uncovered <path> -fJ`); use `file_coverage_detailed` or
-   `cov-loupe uncovered <path> -s uncovered -n 2` to see the source in
-   context.
+   `cov-loupe uncovered <path> -fJ`). The MCP tools give line numbers and hit
+   counts, not source; to see the source in context, run
+   `cov-loupe uncovered <path> -s uncovered -n 2` or read the source file
+   around the uncovered lines.
 2. Characterize each cluster of uncovered lines: error/rescue path, edge-case
    branch, defensive guard, platform-specific code, dead code, debug/logging
    code, or core logic.
