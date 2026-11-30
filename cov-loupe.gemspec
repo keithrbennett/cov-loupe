@@ -43,8 +43,11 @@ Gem::Specification.new do |spec|
 
   spec.post_install_message = <<~MESSAGE
 
-    If you are upgrading across major versions, review the relevant guides at
-    docs/user/migrations/README.md for breaking change information.
+    cov-loupe #{CovLoupe::VERSION}: major versions include breaking changes.
+    If you are upgrading from an earlier major version, see:
+      Migration guides: https://github.com/keithrbennett/cov-loupe/blob/main/docs/user/migrations/README.md
+      Release notes:    https://github.com/keithrbennett/cov-loupe/blob/main/RELEASE_NOTES.md
+      Local docs:       run `cov-loupe --path-for docs-local`
 
   MESSAGE
 end

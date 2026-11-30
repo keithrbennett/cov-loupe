@@ -102,6 +102,18 @@ RSpec.describe 'CovLoupe::VERSION' do
     end
   end
 
+  describe 'post-install message' do
+    it 'warns about breaking changes and links to migration guides and release notes' do
+      message = Gem::Specification.load(gemspec_file).post_install_message
+      expect(message).to include(
+        CovLoupe::VERSION,
+        'breaking changes',
+        'https://github.com/keithrbennett/cov-loupe/blob/main/docs/user/migrations/README.md',
+        'https://github.com/keithrbennett/cov-loupe/blob/main/RELEASE_NOTES.md'
+      )
+    end
+  end
+
   describe 'minimum Ruby version' do
     # The gemspec, exe/cov-loupe, and RuboCop's TargetRubyVersion each state the
     # minimum Ruby; keep them in step.
