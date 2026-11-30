@@ -3,7 +3,9 @@
 [Back to main README](README.md)
 
 
-## Unreleased (Breaking)
+## Unreleased
+
+## v7.0.0 (Breaking)
 
 ### Breaking Changes
 
