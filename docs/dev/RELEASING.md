@@ -46,7 +46,8 @@ Before preparing a release, run `bundle exec rake "release:bump[VERSION]"`, repl
 - validates the version and updates `lib/cov_loupe/version.rb`
 - inserts a `## vVERSION` heading directly below `## Unreleased` in `RELEASE_NOTES.md`,
   so the existing unreleased notes move under the new heading, and leaves `## Unreleased`
-  in place, empty, for the next round of changes
+  in place, empty, for the next round of changes; an annotation on the unreleased heading,
+  such as `## Unreleased (Breaking)`, moves to the new heading (`## v7.0.0 (Breaking)`)
 - prints the diff command and the commit, push, and check commands to run next
 - for a major release (the major version increased, or the version is a stable `X.0.0`,
   as when finalizing `X.0.0.pre.N`), reminds you of the extra documentation work

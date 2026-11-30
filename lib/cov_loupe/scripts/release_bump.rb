@@ -31,9 +31,11 @@ module CovLoupe
 
         updated_version = ReleaseMetadata.replace_version(version_source, @version)
         updated_notes = notes_source.sub(ReleaseMetadata::UNRELEASED_HEADING) do |heading|
+          annotation = Regexp.last_match[:annotation].to_s
+          suffix = annotation.empty? ? '' : " #{annotation}"
           carriage_return = heading.end_with?("\r") ? "\r" : ''
           newline = "#{carriage_return}\n"
-          "## Unreleased#{newline}#{newline}## v#{@version}#{carriage_return}"
+          "## Unreleased#{newline}#{newline}## v#{@version}#{suffix}#{carriage_return}"
         end
 
         previous_version = ReleaseMetadata.version_from(version_source)

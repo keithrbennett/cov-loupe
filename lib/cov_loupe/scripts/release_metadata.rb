@@ -7,7 +7,9 @@ module CovLoupe
       # Shape check: at least MAJOR.MINOR.PATCH, dot-separated. Gem::Version does the rest.
       VERSION_PATTERN = /\A\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*\z/
       VERSION_LINE = /^([ \t]*VERSION[ \t]*=[ \t]*)(['"])([^'"\r\n]+)\2/
-      UNRELEASED_HEADING = /^## Unreleased[ \t]*\r?$/
+      # An optional annotation after whitespace (e.g. "## Unreleased (Breaking)") is captured
+      # so release:bump can carry it onto the new version heading.
+      UNRELEASED_HEADING = /^## Unreleased(?:[ \t]+(?<annotation>[^\r\n]*?))?[ \t]*\r?$/
 
       # A version is valid only if RubyGems accepts it AND Gem::Version#to_s reproduces it
       # verbatim. #to_s is what `gem build` uses for the built gem's filename, so this is the

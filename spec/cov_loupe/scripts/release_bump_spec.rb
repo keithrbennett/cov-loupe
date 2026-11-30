@@ -29,6 +29,33 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
     expect(notes_file.read).to include("## Unreleased\n\n## v7.1.0\n\n- Changes for the next release\n")
   end
 
+  it 'moves an annotation on the Unreleased heading onto the new version heading' do
+    notes_file.write("# Release Notes\n\n## Unreleased (Breaking)\n\n- Changes for the next release\n")
+
+    _out, _err = capture_io { bump.call }
+
+    expect(notes_file.read)
+      .to include("## Unreleased\n\n## v7.1.0 (Breaking)\n\n- Changes for the next release\n")
+  end
+
+  it 'moves an annotation onto the new version heading with CRLF line endings' do
+    notes_file.write("## Unreleased (Breaking)  \r\n\r\n- Changes\r\n")
+
+    _out, _err = capture_io { bump.call }
+
+    expect(notes_file.read).to eq("## Unreleased\r\n\r\n## v7.1.0 (Breaking)\r\n\r\n- Changes\r\n")
+  end
+
+  it 'does not treat a heading that only starts with Unreleased as the Unreleased heading' do
+    notes_file.write("## UnreleasedNotes\n")
+
+    _result, _out, err = capture_io do
+      expect { bump.call }.to raise_error(SystemExit)
+    end
+
+    expect(err).to include("exactly one '## Unreleased' heading")
+  end
+
   it 'prints next-step commands without major-release guidance for a minor bump' do
     _result, out, _err = capture_io { bump.call }
 
