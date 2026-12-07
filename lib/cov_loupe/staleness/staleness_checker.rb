@@ -234,9 +234,13 @@ module CovLoupe
     private def safe_count_lines(path)
       return 0 unless File.file?(path)
 
-      # Count newlines to match SimpleCov's line counting (not File.foreach which counts iterations).
-      # Read bytes: counting in the locale's encoding raises on non-ASCII source under LANG=C.
-      File.binread(path).count("\n")
+      # Count logical lines from raw bytes to match SimpleCov 1.x coverage.json, which includes
+      # a final line even without a trailing newline. Reading bytes avoids encoding errors on
+      # non-ASCII source under LANG=C.
+      content = File.binread(path)
+      return 0 if content.empty?
+
+      content.count("\n") + (content.end_with?("\n") ? 0 : 1)
     rescue SystemCallError, IOError
       :read_error
     end

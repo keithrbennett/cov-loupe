@@ -207,54 +207,63 @@ RSpec.describe CovLoupe::StalenessChecker do
       end
     end
 
-    it 'counts lines correctly for file with final newline' do
-      file = File.join(tmpdir, 'with_newline.rb')
-      File.write(file, "line1\nline2\nline3\n")
-      # Count newlines to match SimpleCov (3 newlines = length 3)
-      expect(checker.send(:safe_count_lines, file)).to eq(3)
+    [
+      { desc: 'file with final newline', content: "a\nb\n", expected: 2 },
+      { desc: 'file without final newline', content: "a\nb", expected: 2 },
+      { desc: 'three-line file without final newline', content: "line1\nline2\nline3", expected: 3 },
+      { desc: 'single-line file without newline', content: 'a', expected: 1 },
+      { desc: 'single-line file with newline', content: "a\n", expected: 1 },
+      { desc: 'CRLF file with trailing CRLF', content: "a\r\nb\r\n", expected: 2 },
+      { desc: 'CRLF file without trailing CRLF', content: "a\r\nb", expected: 2 },
+      { desc: 'empty file', content: '', expected: 0 },
+      { desc: 'file with only a newline', content: "\n", expected: 1 },
+      { desc: 'file with trailing blank line', content: "a\n\n", expected: 2 },
+      { desc: 'file with multiple trailing blank lines', content: "a\n\n\n", expected: 3 },
+    ].each do |tc|
+      it "counts #{tc[:expected]} lines for #{tc[:desc]}" do
+        file = File.join(tmpdir, 'sample.rb')
+        File.binwrite(file, tc[:content])
+        expect(checker.send(:safe_count_lines, file)).to eq(tc[:expected])
+      end
     end
 
-    it 'counts lines of non-ASCII source whatever the default external encoding' do
+    it 'counts lines of non-ASCII source without trailing newline under US_ASCII external encoding' do
       file = File.join(tmpdir, 'non_ascii.rb')
-      File.write(file, "x = 'café'\ny = 1\n")
+      File.binwrite(file, "x = 'café'\ny = 1")
       count = with_default_encodings(external: Encoding::US_ASCII) do
         checker.send(:safe_count_lines, file)
       end
       expect(count).to eq(2)
     end
 
-    it 'counts lines correctly for file without final newline' do
-      file = File.join(tmpdir, 'no_newline.rb')
-      File.write(file, "line1\nline2\nline3")
-      # Count newlines to match SimpleCov (2 newlines = length 2, not 3)
-      # This matches SimpleCov behavior where files without trailing newlines
-      # have coverage array length equal to the number of \n characters
-      expect(checker.send(:safe_count_lines, file)).to eq(2)
-    end
-
-    it 'returns 0 for empty file' do
-      file = File.join(tmpdir, 'empty.rb')
-      File.write(file, '')
-      expect(checker.send(:safe_count_lines, file)).to eq(0)
-    end
-
-    it 'matches SimpleCov coverage array length for file without trailing newline' do
+    it 'matches SimpleCov 1.x coverage array length for file without trailing newline' do
       file = File.join(tmpdir, 'no_trailing_newline.rb')
-      # Write a file without trailing newline (2 newlines total)
-      File.write(file, "line1\nline2\nline3")
+      File.binwrite(file, "line1\nline2\nline3")
 
-      # SimpleCov would record an array of length 2 for this file
-      # because SimpleCov counts newline characters, not logical lines
-      coverage_lines = [1, 0] # SimpleCov array with 2 elements
+      # SimpleCov 1.x coverage.json emits one entry per logical line (3 entries here)
+      coverage_lines = [1, 0, nil]
 
-      # safe_count_lines should return 2 to match SimpleCov
-      expect(checker.send(:safe_count_lines, file)).to eq(2)
-
-      # And this should NOT be flagged as a length mismatch
       details = checker.send(:compute_file_staleness_details, file, coverage_lines)
       expect(details[:len_mismatch]).to be(false)
-      expect(details[:src_len]).to eq(2)
-      expect(details[:cov_len]).to eq(2)
+      expect(details[:src_len]).to eq(3)
+      expect(details[:cov_len]).to eq(3)
+      expect(checker.file_staleness_status(file, coverage_lines)).to eq('ok')
+    end
+
+    it 'still detects genuine line-count mismatch for file without trailing newline' do
+      file = File.join(tmpdir, 'mismatched_no_newline.rb')
+      File.binwrite(file, "line1\nline2\nline3")
+
+      [
+        [1, 0],
+        [1, 0, 1, nil],
+      ].each do |coverage_lines|
+        details = checker.send(:compute_file_staleness_details, file, coverage_lines)
+        expect(details[:len_mismatch]).to be(true)
+        expect(details[:src_len]).to eq(3)
+        expect(details[:cov_len]).to eq(coverage_lines.length)
+        expect(checker.file_staleness_status(file, coverage_lines)).to eq('length_mismatch')
+      end
     end
   end
 

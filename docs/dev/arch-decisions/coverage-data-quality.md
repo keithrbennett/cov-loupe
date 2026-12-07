@@ -55,7 +55,7 @@ The `StalenessChecker` class (defined in `lib/cov_loupe/staleness/staleness_chec
     - Example: File was edited after tests ran
 
 4. **`length_mismatch`**: The source file line count doesn't match the coverage lines array length
-    - Detected by comparing the source's newline count (`File.binread(path).count("\n")`, matching SimpleCov's line counting) with `coverage_lines.length`
+    - Detected by comparing the source's logical line count (counted from raw bytes via `File.binread(path)`, matching SimpleCov 1.x's `coverage.json` line arrays including files without a trailing newline) with `coverage_lines.length`
     - Example: Lines were added/removed without changing mtime (rare but possible with version control)
 
 5. **`ok`**: The file is not stale

@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+### Bug Fixes
+
+- **Fixed false-positive `length_mismatch` staleness for files without a trailing newline.**
+  `StalenessChecker` previously counted only `\n` bytes, which undercounted files lacking a final newline by one compared to SimpleCov 1.x's `coverage.json` (which always emits one entry per logical line). As a result, unmodified files without a trailing newline were flagged as `length_mismatch`, excluded from `totals` / `project_coverage_totals`, and rejected under `--raise-on-stale`. Source line counting now counts logical lines from raw bytes to match SimpleCov 1.x exactly (not a tolerance heuristic — genuine one-line additions or removals are still flagged).
+
 ## v7.0.0 (Breaking)
 
 ### Breaking Changes
