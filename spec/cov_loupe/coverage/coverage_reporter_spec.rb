@@ -132,8 +132,14 @@ RSpec.describe CovLoupe::CoverageReporter do
 
       expect(result).to be_a(String)
       expect(result).to include('Lowest coverage files (< 80%):')
-      expect(result).to include('lib/bar.rb')  # 0% coverage
-      expect(result).to include('lib/foo.rb')  # ~33% coverage
+      expect(result).to include('lib/bar.rb')  # 25% coverage
+      expect(result).to include('lib/foo.rb')  # ~66.7% coverage
+      expect(result).not_to include('stale')
+    end
+
+    it 'keeps all fixture files fresh' do
+      model = CovLoupe::CoverageModel.new(root: custom_root, coverage_file: custom_coverage_file)
+      expect(model.list['files'].map { |f| f['stale'] }).to all(eq('ok'))
     end
 
     it 'uses custom coverage_file path without root' do
