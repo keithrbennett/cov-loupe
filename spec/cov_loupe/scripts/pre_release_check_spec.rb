@@ -12,8 +12,9 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     let(:release_notes) { root.join('RELEASE_NOTES.md') }
     let(:head_sha) { 'abc123def4567890' }
     let(:gem_sha256) { 'a' * 64 }
+    let(:gem_relative_path) { Pathname.new('pkg/release/cov-loupe-1.2.3.gem') }
     let(:fake_gem) do
-      gem_double = instance_double(Pathname, basename: 'cov-loupe-1.2.3.gem')
+      gem_double = instance_double(Pathname, dirname: root.join('pkg/release'))
       allow(gem_double).to receive(:exist?).and_return(true)
       gem_double
     end
@@ -43,8 +44,9 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
       allow(release_notes).to receive(:read).and_return("## v1.2.3\n\n- Some changes")
 
       # Mock Gem build
+      allow(FileUtils).to receive(:mkdir_p)
       allow(FileUtils).to receive(:rm_f)
-      allow(described_class::ROOT).to receive(:join).with('cov-loupe-1.2.3.gem')
+      allow(described_class::ROOT).to receive(:join).with(gem_relative_path)
         .and_return(fake_gem)
       allow(Digest::SHA256).to receive(:file).with(fake_gem).and_return(sha256_double)
     end
@@ -99,7 +101,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     def ci_commands(head_sha:, run_id: '999')
       runs_json = JSON.generate([
         { 'databaseId' => run_id, 'headSha' => head_sha, 'status' => 'completed',
-          'conclusion' => 'success', 'event' => 'push' },
+          'conclusion' => 'success', 'event' => 'push', 'createdAt' => '2026-12-01T00:00:00Z' },
       ])
 
       [[ci_list_command(head_sha), runs_json]]
@@ -115,6 +117,15 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
       [[['git', 'tag', '-l', tag], '']]
     end
 
+    def gem_build_command
+      ['gem', 'build', 'cov-loupe.gemspec', '--output', gem_relative_path.to_s]
+    end
+
+    def mock_interactive_watch(run_id, result: true)
+      allow(Kernel).to receive(:system).with('gh', 'run', 'watch', run_id.to_s, '--exit-status')
+        .and_return(result)
+    end
+
     it 'runs through the checklist successfully' do
       mock_commands(
         git_clean_commands +
@@ -123,15 +134,19 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
         ci_commands(head_sha: head_sha) +
         tag_check_commands
       )
-      mock_command(%w[gem build cov-loupe.gemspec], '')
+      mock_command(gem_build_command, '')
 
       _result, out, _err = capture_io { script.call }
       aggregate_failures do
+        expect(FileUtils).to have_received(:mkdir_p).with(root.join('pkg/release'))
+        expect(Open3).to have_received(:popen2e).with(*gem_build_command)
         expect(out).to include('✓ Gem built successfully')
         expect(out).to include("Built from commit: #{head_sha}")
         expect(out).to include("SHA256: #{gem_sha256}")
         expect(out).to include("git tag -a v1.2.3 -m 'Version 1.2.3' #{head_sha}")
-        expect(out).to include('bundle exec rake release:smoke_test', 'gem push cov-loupe-1.2.3.gem')
+        expect(out).to include('bundle exec rake release:smoke_test',
+          "shasum -a 256 #{gem_relative_path}", "gem push #{gem_relative_path}")
+        expect(out).not_to include('sha256sum', '# macOS')
         expect(out).to include('is the authoritative artifact; do not rebuild it')
       end
     end
@@ -207,6 +222,20 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
         expect { script.call }.to raise_error(SystemExit)
       end
       expect(err).to include("Add a '## v1.2.3' section to RELEASE_NOTES.md before releasing.")
+      expect(err).to include('bundle exec rake "release:bump[1.2.3]"')
+    end
+
+    it 'suggests bumping the exact prerelease version when its release notes heading is missing' do
+      mock_commands(git_clean_commands)
+      allow(version_file).to receive(:read).and_return("module CovLoupe\n  VERSION = '7.1.0.pre.1'\nend")
+      allow(release_notes).to receive(:read).and_return("## Unreleased\n\n- Pending change\n")
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include("Add a '## v7.1.0.pre.1' section to RELEASE_NOTES.md before releasing.")
+      expect(err).to include('bundle exec rake "release:bump[7.1.0.pre.1]"')
     end
 
     it 'warns when Unreleased notes still contain content' do
@@ -217,13 +246,154 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
         ci_commands(head_sha: head_sha) +
         tag_check_commands
       )
-      mock_command(%w[gem build cov-loupe.gemspec], '')
+      mock_command(gem_build_command, '')
       allow(release_notes).to receive(:read)
         .and_return("## v1.2.3\n\n- Release changes\n\n## Unreleased\n\n- Future change\n")
 
       _result, _out, err = capture_io { script.call }
 
       expect(err).to include("still has content under '## Unreleased'")
+    end
+
+    it 'aborts if the release notes section is empty' do
+      mock_commands(git_clean_commands)
+      allow(release_notes).to receive(:read).and_return("## Unreleased\n\n## v1.2.3\n\n## v1.2.2\n\n- Old\n")
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include('RELEASE_NOTES.md section for v1.2.3 is empty',
+        'consolidate notes from any earlier v1.2.3.pre.* sections')
+      expect(err).not_to include("still under '## Unreleased'")
+    end
+
+    it 'aborts if the release notes section has only subheadings and comments' do
+      mock_commands(git_clean_commands)
+      allow(release_notes).to receive(:read)
+        .and_return("## v1.2.3\n\n### Breaking\n\n<!-- TODO:\n  write notes -->\n\n## v1.2.2\n\n- Old\n")
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include('RELEASE_NOTES.md section for v1.2.3 is empty')
+    end
+
+    it 'points to the stable base version when a prerelease section is empty' do
+      mock_commands(git_clean_commands)
+      allow(version_file).to receive(:read).and_return("module CovLoupe\n  VERSION = '7.1.0.pre.2'\nend")
+      allow(release_notes).to receive(:read).and_return("## v7.1.0.pre.2\n\n## v7.1.0.pre.1\n\n- Old\n")
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include('section for v7.1.0.pre.2 is empty', 'earlier v7.1.0.pre.* sections')
+      expect(err).not_to include('.pre.2.pre.*')
+    end
+
+    it 'mentions Unreleased when the release section is empty but Unreleased has notes' do
+      mock_commands(git_clean_commands)
+      allow(release_notes).to receive(:read)
+        .and_return("## Unreleased\n\n- Pending\n\n## v1.2.3\n\n## v1.2.2\n")
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include("Notes are still under '## Unreleased'; move them under '## v1.2.3'.")
+    end
+
+    it 'checks whether the tag exists before querying CI' do
+      allow(Open3).to receive(:capture3).and_call_original
+      mock_commands(
+        git_clean_commands +
+        branch_commands('main') +
+        sync_commands(local: head_sha, remote: head_sha) +
+        [[['git', 'tag', '-l', 'v1.2.3'], "v1.2.3\n"]]
+      )
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include('Tag v1.2.3 already exists')
+      expect(Open3).not_to have_received(:capture3).with(*ci_list_command(head_sha))
+    end
+
+    it 'aborts before building if HEAD moves while waiting for CI' do
+      mock_commands(
+        git_clean_commands +
+        branch_commands('main') +
+        sync_commands(local: head_sha, remote: head_sha) +
+        ci_commands(head_sha: head_sha) +
+        tag_check_commands
+      )
+      status = instance_double(Process::Status, success?: true)
+      allow(Open3).to receive(:capture3).with('git', 'rev-parse', 'HEAD')
+        .and_return([head_sha, '', status], ['movedsha999', '', status])
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include("HEAD moved from #{head_sha} to movedsha999 while waiting for CI")
+    end
+
+    it 'aborts before building if origin/main moves while waiting for CI' do
+      mock_commands(
+        git_clean_commands +
+        branch_commands('main') +
+        sync_commands(local: head_sha, remote: head_sha) +
+        ci_commands(head_sha: head_sha) +
+        tag_check_commands
+      )
+      status = instance_double(Process::Status, success?: true)
+      allow(Open3).to receive(:capture3).with('git', 'rev-parse', 'origin/main')
+        .and_return([head_sha, '', status], ['movedremote999', '', status])
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include("origin/main moved from #{head_sha} to movedremote999 while waiting for CI")
+    end
+
+    it 'aborts before building if the working tree becomes dirty while waiting for CI' do
+      mock_commands(
+        branch_commands('main') +
+        sync_commands(local: head_sha, remote: head_sha) +
+        ci_commands(head_sha: head_sha) +
+        tag_check_commands
+      )
+      status = instance_double(Process::Status, success?: true)
+      allow(Open3).to receive(:capture3).with('git', 'status', '--porcelain')
+        .and_return(['', '', status], ["?? stray.txt\n", '', status])
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include('Uncommitted changes appeared while waiting for CI')
+    end
+
+    it 'aborts before building if the release tag appears while waiting for CI' do
+      mock_commands(
+        git_clean_commands +
+        branch_commands('main') +
+        sync_commands(local: head_sha, remote: head_sha) +
+        ci_commands(head_sha: head_sha)
+      )
+      status = instance_double(Process::Status, success?: true)
+      allow(Open3).to receive(:capture3).with('git', 'tag', '-l', 'v1.2.3')
+        .and_return(['', '', status], ["v1.2.3\n", '', status])
+
+      _result, _out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      expect(err).to include('Tag v1.2.3 already exists. Bump the version before releasing.')
     end
 
     it 'checks the release heading before querying CI' do
@@ -247,65 +417,117 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
           sync_commands(local: head_sha, remote: head_sha) +
           tag_check_commands
         )
-        mock_command(%w[gem build cov-loupe.gemspec], '')
+        mock_command(gem_build_command, '')
       end
 
-      def run_data(id:, sha: head_sha, status: 'completed', conclusion: 'success', event: 'push')
+      def run_data(id:, sha: head_sha, status: 'completed', conclusion: 'success', event: 'push',
+        created_at: '2026-12-01T00:00:00Z')
         { 'databaseId' => id, 'headSha' => sha, 'status' => status,
-          'conclusion' => conclusion, 'event' => event }
+          'conclusion' => conclusion, 'event' => event, 'createdAt' => created_at }
       end
 
-      it 'reuses a successful run for HEAD without dispatching or watching' do
+      it 'reuses the newest run when it succeeded without dispatching or watching' do
         setup_release
+        allow(Kernel).to receive(:system)
         mock_ci_run_lists(head_sha, [
-          run_data(id: 111, sha: 'wrongsha'),
-          run_data(id: 123, conclusion: 'failure'),
-          run_data(id: 456),
+          run_data(id: 111, sha: 'wrongsha', created_at: '2026-12-01T03:00:00Z'),
+          run_data(id: 123, conclusion: 'failure', created_at: '2026-12-01T01:00:00Z'),
+          run_data(id: 456, created_at: '2026-12-01T02:00:00Z'),
         ])
 
         _result, out, _err = capture_io { script.call }
         expect(out).to include('Using successful CI run 456')
         expect(Open3).not_to have_received(:popen2e).with(*%w[gh workflow run test.yml --ref main])
-        expect(Open3).not_to have_received(:popen2e).with('gh', 'run', 'watch', anything, '--exit-status')
+        expect(Kernel).not_to have_received(:system)
       end
 
-      it 'watches an existing run for HEAD while it is in progress' do
+      it 'compares ISO-8601 createdAt timestamps chronologically even with fractional seconds' do
         setup_release
-        mock_ci_run_lists(head_sha, [run_data(id: 123, status: 'in_progress', conclusion: nil)])
-        mock_command(%w[gh run watch 123 --exit-status], '')
+        allow(Kernel).to receive(:system)
+        mock_ci_run_lists(head_sha, [
+          run_data(id: 100, conclusion: 'failure', created_at: '2026-12-01T14:00:00Z'),
+          run_data(id: 200, conclusion: 'success', created_at: '2026-12-01T14:00:00.500Z'),
+        ])
+
+        _result, out, _err = capture_io { script.call }
+        expect(out).to include('Using successful CI run 200')
+      end
+
+      it 'breaks createdAt ties by the higher databaseId regardless of list order' do
+        setup_release
+        allow(Kernel).to receive(:system)
+        mock_ci_run_lists(head_sha, [
+          run_data(id: 200, conclusion: 'success'),
+          run_data(id: 300, conclusion: 'failure'),
+        ])
+        mock_command(%w[gh workflow run test.yml --ref main], '')
+        stub_const('CovLoupe::Scripts::PreReleaseCheck::CI_POLL_ATTEMPTS', 1)
+
+        _result, out, _err = capture_io do
+          expect { script.call }.to raise_error(SystemExit)
+        end
+        expect(out).to include('Latest CI run 300 finished with "failure"')
+      end
+
+      [nil, '', 'not-a-timestamp'].each do |created_at|
+        it "aborts when a run has an invalid createdAt (#{created_at.inspect})" do
+          setup_release
+          mock_ci_run_lists(head_sha, [
+            run_data(id: 100, created_at: '2026-12-01T14:00:00Z'),
+            run_data(id: 300, conclusion: 'failure', created_at: created_at),
+          ])
+
+          _result, _out, err = capture_io do
+            expect { script.call }.to raise_error(SystemExit)
+          end
+          expect(err).to include('CI run 300 has an invalid createdAt timestamp')
+        end
+      end
+
+      it 'watches the newest run while it is in progress even if an older run succeeded' do
+        setup_release
+        mock_ci_run_lists(head_sha, [
+          run_data(id: 100, conclusion: 'success', created_at: '2026-12-01T01:00:00Z'),
+          run_data(id: 123, status: 'in_progress', conclusion: nil, created_at: '2026-12-01T02:00:00Z'),
+        ])
+        mock_interactive_watch(123)
 
         expect { suppress_io { script.call } }.not_to raise_error
-        expect(Open3).to have_received(:popen2e).with(*%w[gh run watch 123 --exit-status])
+        expect(Kernel).to have_received(:system).with('gh', 'run', 'watch', '123', '--exit-status')
         expect(Open3).not_to have_received(:popen2e).with(*%w[gh workflow run test.yml --ref main])
       end
 
-      it 'dispatches and watches a new run when no successful run exists' do
+      it 'dispatches and watches a new run when the newest completed run failed' do
         setup_release
-        old_run = run_data(id: 111, conclusion: 'failure', event: 'workflow_dispatch')
-        new_run = run_data(id: 222, status: 'queued', conclusion: nil, event: 'workflow_dispatch')
-        mock_ci_run_lists(head_sha, [old_run], [old_run], [new_run, old_run])
+        old_pass = run_data(id: 100, conclusion: 'success', created_at: '2026-12-01T01:00:00Z')
+        old_fail = run_data(id: 111, conclusion: 'failure', event: 'workflow_dispatch',
+          created_at: '2026-12-01T02:00:00Z')
+        new_run = run_data(id: 222, status: 'queued', conclusion: nil, event: 'workflow_dispatch',
+          created_at: '2026-12-01T03:00:00Z')
+        mock_ci_run_lists(head_sha, [old_pass, old_fail], [old_pass, old_fail], [new_run, old_fail, old_pass])
         mock_command(%w[gh workflow run test.yml --ref main], '')
-        mock_command(%w[gh run watch 222 --exit-status], '')
+        mock_interactive_watch(222)
 
         _result, out, _err = capture_io { script.call }
-        expect(out).to include('CI run 111 failed', 'gh run view 111 --log-failed')
+        expect(out).to include('Latest CI run 111 finished with "failure"', 'gh run view 111 --log-failed')
         expect(Open3).to have_received(:popen2e).with(*%w[gh workflow run test.yml --ref main])
-        expect(Open3).to have_received(:popen2e).with(*%w[gh run watch 222 --exit-status])
+        expect(Kernel).to have_received(:system).with('gh', 'run', 'watch', '222', '--exit-status')
       end
 
       it 'forces a fresh run with --rerun-ci even when HEAD already passed' do
         forced_script = described_class.new(rerun_ci: true)
+        allow(forced_script).to receive(:sleep)
         setup_release
         old_run = run_data(id: 111)
-        new_run = run_data(id: 222, event: 'workflow_dispatch')
+        new_run = run_data(id: 222, event: 'workflow_dispatch', created_at: '2026-12-01T02:00:00Z')
         mock_ci_run_lists(head_sha, [old_run], [new_run, old_run])
         mock_command(%w[gh workflow run test.yml --ref main], '')
-        mock_command(%w[gh run watch 222 --exit-status], '')
+        mock_interactive_watch(222)
 
         _result, out, _err = capture_io { forced_script.call }
         expect(out).to include('Starting a fresh CI run (--rerun-ci)')
         expect(Open3).to have_received(:popen2e).with(*%w[gh workflow run test.yml --ref main])
-        expect(Open3).to have_received(:popen2e).with(*%w[gh run watch 222 --exit-status])
+        expect(Kernel).to have_received(:system).with('gh', 'run', 'watch', '222', '--exit-status')
       end
 
       it 'ignores unrelated new runs while finding the dispatched run' do
@@ -315,10 +537,10 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
         new_run = run_data(id: 333, event: 'workflow_dispatch')
         mock_ci_run_lists(head_sha, [], [wrong_sha, push_run, new_run])
         mock_command(%w[gh workflow run test.yml --ref main], '')
-        mock_command(%w[gh run watch 333 --exit-status], '')
+        mock_interactive_watch(333)
 
         expect { suppress_io { script.call } }.not_to raise_error
-        expect(Open3).to have_received(:popen2e).with(*%w[gh run watch 333 --exit-status])
+        expect(Kernel).to have_received(:system).with('gh', 'run', 'watch', '333', '--exit-status')
       end
 
       it 'times out if no dispatched run appears' do
@@ -342,6 +564,21 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
         end
         expect(err).to include('Failed to parse GitHub API response')
       end
+    end
+  end
+
+  describe '.rerun_ci_from_rake_arg' do
+    { nil => false, '' => false, 'rerun_ci' => true }.each do |arg, expected|
+      it "returns #{expected} for #{arg.inspect}" do
+        expect(described_class.rerun_ci_from_rake_arg(arg)).to be(expected)
+      end
+    end
+
+    it 'aborts on an unknown argument' do
+      _result, _out, err = capture_io do
+        expect { described_class.rerun_ci_from_rake_arg('rerun-ci') }.to raise_error(SystemExit)
+      end
+      expect(err).to include('Unknown argument to release:check: "rerun-ci"')
     end
   end
 

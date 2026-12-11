@@ -14,20 +14,27 @@ module CovLoupe
       end
 
       def call
+        $stdout.sync = true
         abort_with('Provide a version, for example: rake "release:bump[7.1.0]"') if @version.empty?
         abort_with("Invalid release version: #{@version}") unless ReleaseMetadata.valid_version?(@version)
 
         version_file = ROOT.join('lib/cov_loupe/version.rb')
         notes_file = ROOT.join('RELEASE_NOTES.md')
-        version_source = version_file.read
-        notes_source = notes_file.read
+        version_source = version_file.read(encoding: 'UTF-8')
+        notes_source = notes_file.read(encoding: 'UTF-8')
 
+        previous_version = ReleaseMetadata.version_from(version_source)
         abort_with("Could not find exactly one VERSION assignment in #{version_file}") unless
-          ReleaseMetadata.version_from(version_source)
-        abort_with("Could not find exactly one '## Unreleased' heading in #{notes_file}") unless
-          notes_source.scan(ReleaseMetadata::UNRELEASED_HEADING).one?
+          previous_version
+        unreleased_count = notes_source.scan(ReleaseMetadata::UNRELEASED_HEADING).size
+        if unreleased_count.zero?
+          abort_with("No '## Unreleased' heading found in #{notes_file}")
+        elsif unreleased_count > 1
+          abort_with("Found #{unreleased_count} '## Unreleased' headings in #{notes_file}; expected one")
+        end
         abort_with("Release notes already contain a heading for v#{@version}") if
           ReleaseMetadata.release_heading?(notes_source, @version)
+        verify_version_progression!(previous_version, notes_source)
 
         updated_version = ReleaseMetadata.replace_version(version_source, @version)
         updated_notes = notes_source.sub(ReleaseMetadata::UNRELEASED_HEADING) do |heading|
@@ -38,11 +45,35 @@ module CovLoupe
           "## Unreleased#{newline}#{newline}## v#{@version}#{suffix}#{carriage_return}"
         end
 
-        previous_version = ReleaseMetadata.version_from(version_source)
-        version_file.write(updated_version)
-        notes_file.write(updated_notes)
+        version_file.write(updated_version, encoding: 'UTF-8')
+        notes_file.write(updated_notes, encoding: 'UTF-8')
         puts "Updated lib/cov_loupe/version.rb and RELEASE_NOTES.md for v#{@version}."
+        unless ReleaseMetadata.release_section_content?(updated_notes, @version)
+          warn("WARNING: RELEASE_NOTES.md section for v#{@version} is empty; " \
+               "#{ReleaseMetadata.empty_section_guidance(@version)} before running " \
+               'bin/pre-release-check.')
+        end
         print_next_steps(previous_version)
+      end
+
+      private def verify_version_progression!(current_version, notes_source)
+        unless ReleaseMetadata.valid_version?(current_version)
+          abort_with("Current VERSION #{current_version.inspect} is not a valid release version; " \
+                     'fix lib/cov_loupe/version.rb before bumping.')
+        end
+
+        target = Gem::Version.new(@version)
+        if target < Gem::Version.new(current_version)
+          abort_with("Target version #{@version} is older than current VERSION #{current_version}.")
+        end
+
+        latest_released = ReleaseMetadata.latest_released_version(notes_source)
+        return unless latest_released && target <= latest_released
+
+        abort_with(
+          "Target version #{@version} must be newer than latest release heading v#{latest_released} " \
+          'in RELEASE_NOTES.md.'
+        )
       end
 
       private def print_next_steps(previous_version)

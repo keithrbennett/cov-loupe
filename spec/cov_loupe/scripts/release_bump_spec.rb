@@ -53,7 +53,7 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
       expect { bump.call }.to raise_error(SystemExit)
     end
 
-    expect(err).to include("exactly one '## Unreleased' heading")
+    expect(err).to include("No '## Unreleased' heading found")
   end
 
   it 'prints next-step commands without major-release guidance for a minor bump' do
@@ -103,7 +103,7 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
     expect(notes_file.read).to eq(original_notes)
   end
 
-  it 'rejects missing or duplicate Unreleased headings without editing files' do
+  it 'rejects duplicate Unreleased headings without editing files' do
     original_version = version_file.read
     notes_file.write("## v7.0.0\n\n## Unreleased\n\n## Unreleased\n")
     original_notes = notes_file.read
@@ -112,7 +112,75 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
       expect { bump.call }.to raise_error(SystemExit)
     end
 
-    expect(err).to include("exactly one '## Unreleased' heading")
+    expect(err).to include("Found 2 '## Unreleased' headings")
+    expect(version_file.read).to eq(original_version)
+    expect(notes_file.read).to eq(original_notes)
+  end
+
+  it 'rejects a target version older than current VERSION' do
+    version_file.write("module CovLoupe\n  VERSION = '7.2.0'\nend\n")
+    original_version = version_file.read
+    original_notes = notes_file.read
+
+    _result, _out, err = capture_io do
+      expect { described_class.new('7.1.0').call }.to raise_error(SystemExit)
+    end
+
+    expect(err).to include('Target version 7.1.0 is older than current VERSION 7.2.0.')
+    expect(version_file.read).to eq(original_version)
+    expect(notes_file.read).to eq(original_notes)
+  end
+
+  it 'rejects a target version not newer than the latest released heading' do
+    notes_file.write("# Release Notes\n\n## Unreleased\n\n- Fix\n\n## v7.2.0\n\n- Earlier\n")
+    original_version = version_file.read
+    original_notes = notes_file.read
+
+    _result, _out, err = capture_io do
+      expect { described_class.new('7.1.0').call }.to raise_error(SystemExit)
+    end
+
+    expect(err).to include('Target version 7.1.0 must be newer than latest release heading v7.2.0')
+    expect(version_file.read).to eq(original_version)
+    expect(notes_file.read).to eq(original_notes)
+  end
+
+  it 'warns when the finalized release section is empty' do
+    notes_file.write("# Release Notes\n\n## Unreleased\n\n## v7.0.0\n\n- Old\n")
+
+    _result, _out, err = capture_io { bump.call }
+
+    expect(err).to include('WARNING: RELEASE_NOTES.md section for v7.1.0 is empty',
+      'earlier v7.1.0.pre.* sections')
+  end
+
+  it 'warns when the finalized release section has only a placeholder subheading' do
+    notes_file.write("# Release Notes\n\n## Unreleased\n\n### Breaking\n\n## v7.0.0\n\n- Old\n")
+
+    _result, _out, err = capture_io { described_class.new('8.0.0').call }
+
+    expect(err).to include('WARNING: RELEASE_NOTES.md section for v8.0.0 is empty')
+  end
+
+  it 'points a prerelease empty-section warning at the stable base version' do
+    notes_file.write("# Release Notes\n\n## Unreleased\n\n## v7.0.0\n\n- Old\n")
+
+    _result, _out, err = capture_io { described_class.new('7.1.0.pre.1').call }
+
+    expect(err).to include('section for v7.1.0.pre.1 is empty', 'earlier v7.1.0.pre.* sections')
+    expect(err).not_to include('.pre.1.pre.*')
+  end
+
+  it 'rejects bumping when the current VERSION is invalid without changing either file' do
+    version_file.write("module CovLoupe\n  VERSION = '7.0'\nend\n")
+    original_version = version_file.read
+    original_notes = notes_file.read
+
+    _result, _out, err = capture_io do
+      expect { bump.call }.to raise_error(SystemExit)
+    end
+
+    expect(err).to include('Current VERSION "7.0" is not a valid release version')
     expect(version_file.read).to eq(original_version)
     expect(notes_file.read).to eq(original_notes)
   end

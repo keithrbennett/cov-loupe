@@ -6,27 +6,31 @@ This document provides a checklist for releasing new versions of cov-loupe.
 
 ## Automated pre-release check
 
-`bin/pre-release-check` is the canonical preflight script. (`rake release:check`
-runs the same code; use `rake "release:check[rerun_ci]"` for `--rerun-ci`.) Run it
-on `main` after committing **and pushing** the version and release notes: it
+`bin/pre-release-check` is the canonical preflight script (`bundle exec rake release:check`
+runs the same code; use `bundle exec rake "release:check[rerun_ci]"` for `--rerun-ci`).
+Run it on `main` after committing **and pushing** the version and release notes: it
 requires a clean tree and `HEAD == origin/main`.
 
-The script first checks CI for the exact HEAD commit:
+The script first checks the newest `test.yml` run for the exact HEAD commit (by
+`createdAt`, with the run ID breaking ties; a run with an unreadable timestamp aborts
+the check):
 
-- If a `test.yml` run for that commit succeeded, it reuses the result.
-- If a run is still in progress, it watches it.
-- Otherwise, it starts a new run and waits for the result.
+- If the newest run is still in progress, it watches it.
+- If the newest run completed with `success`, it reuses the result.
+- Otherwise (no run yet, or the newest completed run failed/cancelled), it starts a new run via `workflow_dispatch` and waits for the result.
 
 Both push and manually dispatched runs count, because the current `test.yml`
 workflow runs the same jobs for both events. If that changes, use `--rerun-ci` for
 a fresh check.
 
-The script then builds the gem once and prints the commit SHA it was built from
-and the gem's SHA256. That gem file is the release artifact; do not rebuild it
-after tagging. The script builds only after verifying a clean tree, the `main`
-branch, and `HEAD == origin/main`, and the gemspec takes its file list from
-`git ls-files`, so the gem already matches the commit you will tag. A rebuild
-could only add risk. Tagging, pushing, and `gem push` remain manual steps.
+The script then re-verifies that the working tree is still clean, `HEAD` and
+`origin/main` have not moved, and the release tag still does not exist while waiting
+for CI; builds `pkg/release/cov-loupe-<VERSION>.gem` once; and prints the commit SHA
+it was built from and the gem's SHA256. That gem file is the authoritative release
+artifact (kept under `pkg/release/` so `rake build` and `rake install` in `pkg/`
+cannot overwrite it); do not rebuild it after tagging. Because the gemspec takes its
+file list from `git ls-files`, the gem already matches the commit you will tag. A
+rebuild could only add risk. Tagging, pushing, and `gem push` remain manual steps.
 
 Use `bin/pre-release-check --rerun-ci` to start a fresh run even when HEAD already
 passed. This is useful when CI configuration or external dependencies need a new
@@ -43,7 +47,8 @@ run, including with `--rerun-ci`, also needs Actions write access. The installed
 Before preparing a release, run `bundle exec rake "release:bump[VERSION]"`, replacing
 `VERSION` with the release version (for example, `7.1.0` or `7.1.0.pre.1`). The task:
 
-- validates the version and updates `lib/cov_loupe/version.rb`
+- validates that the version is well-formed, at least the current `VERSION`, and newer
+  than the latest released heading in `RELEASE_NOTES.md`, then updates `lib/cov_loupe/version.rb`
 - inserts a `## vVERSION` heading directly below `## Unreleased` in `RELEASE_NOTES.md`,
   so the existing unreleased notes move under the new heading, and leaves `## Unreleased`
   in place, empty, for the next round of changes; an annotation on the unreleased heading,
@@ -52,9 +57,15 @@ Before preparing a release, run `bundle exec rake "release:bump[VERSION]"`, repl
 - for a major release (the major version increased, or the version is a stable `X.0.0`,
   as when finalizing `X.0.0.pre.N`), reminds you of the extra documentation work
 
-It stops if the version is invalid, the `Unreleased` heading is missing or duplicated,
-or the release heading already exists. Review the resulting diff and stage the files
-when ready.
+It stops if the version is invalid, older than the current `VERSION` (or the current
+`VERSION` is itself invalid), or not newer than the latest release heading in
+`RELEASE_NOTES.md`; if the `Unreleased` heading is missing or duplicated; or if the
+release heading already exists. If the finalized section is empty (for example, when
+finalizing `X.Y.Z.pre.N` into `X.Y.Z` while the notes still live under
+`## vX.Y.Z.pre.N`), `release:bump` prints a warning and `bin/pre-release-check` aborts
+until you add or consolidate notes under `## vVERSION`. Placeholder subheadings (such as
+an empty `### Breaking`) and HTML comments do not count as notes.
+Review the resulting diff and stage the files when ready.
 
 ### 1. Documentation Review
 
@@ -129,38 +140,41 @@ git push origin main
 bin/pre-release-check
 ```
     - Note the build commit SHA and SHA256 it prints
-    - The `cov-loupe-$VERSION.gem` file it produces is the authoritative release artifact
+    - The `pkg/release/cov-loupe-$VERSION.gem` file it produces is the authoritative release
+      artifact (kept under `pkg/release/` so `rake build` and `rake install` in `pkg/`
+      cannot overwrite it)
 
 - [ ] **Test installation**: Smoke-test the exact file the script produced
 ```bash
 bundle exec rake release:smoke_test
 ```
-    - Installs `cov-loupe-$VERSION.gem` into a temporary gem directory, with `GEM_PATH`
-      limited to that directory. The directory holds only the gem and copies of the
-      installed gems its declared runtime dependencies resolve to, so a dependency missing
-      from the gemspec is not found (unless a declared dependency also depends on it, or it
-      is a default gem such as `json`, which Ruby always provides). Nothing is downloaded,
-      so the dependencies must already be installed (`bundle install`).
+    - Installs `pkg/release/cov-loupe-$VERSION.gem` into a temporary gem directory, with
+      `GEM_PATH` limited to that directory, and prints the resolved path and SHA256. The
+      directory holds only the gem and copies of the installed gems its declared runtime
+      dependencies resolve to, so a dependency missing from the gemspec is not found (unless
+      a declared dependency also depends on it, or it is a default gem such as `json`, which
+      Ruby always provides). Nothing is downloaded, so the dependencies must already be
+      installed (`bundle install`).
     - It then runs the installed executable: `--version` (against the version the gem
       declares), `--help`, `--path-for docs-local` (to confirm it runs from the installed gem,
       not this checkout, and that its README is packaged), `totals` against the demo
       project's coverage data the gem ships, and a `help` call to the MCP server (which loads
       the `mcp` dependency). Nothing outside the temporary directory changes.
-    - Without an argument it tests `cov-loupe-$VERSION.gem` in the repository root, or else
-      in `pkg/` (from `rake build`). To test another file:
+    - Without an argument it tests `pkg/release/cov-loupe-$VERSION.gem`. To test another file
+      (for example, a gem built by `rake build` in `pkg/`):
       `bundle exec rake "release:smoke_test[path/to/cov-loupe-$VERSION.gem]"`.
     - Optionally also try it on a real project. This installs into your default gem
       directory, so uninstall it afterward, or use a scratch `GEM_HOME`, to avoid shadowing
       your development setup:
 ```bash
-gem install ./cov-loupe-$VERSION.gem
+gem install "./pkg/release/cov-loupe-$VERSION.gem"
 (cd /path/to/test/project && cov-loupe list)
 gem uninstall cov-loupe -v "$VERSION"
 ```
 
 ### 5. Git Release
 
-- [ ] **Create tag**: Tag the release at the commit the gem was built from
+- [ ] **Create tag**: Tag the release at the commit the gem was built from (if you resumed in a new shell, set `VERSION=...` again first, or copy the exact commands printed by `bin/pre-release-check`):
 ```bash
 git tag -a "v$VERSION" -m "Version $VERSION" <build-commit-sha>
 ```
@@ -178,15 +192,17 @@ git push origin main --follow-tags
 - [ ] **Push the gem built by `bin/pre-release-check`**: Do not build again
     - The gem built in step 4 is the authoritative artifact; do not run
       `gem build` again after tagging
-    - Optionally confirm the file hash before pushing:
+    - Confirm the file hash before pushing:
 ```bash
-sha256sum "cov-loupe-$VERSION.gem"   # macOS: shasum -a 256 "cov-loupe-$VERSION.gem"
+shasum -a 256 "pkg/release/cov-loupe-$VERSION.gem"
 ```
+    - `shasum` ships with both macOS and Linux (Perl); the command has no trailing
+      comment so it also works when pasted into zsh without `interactive_comments`
     - Compare against the SHA256 printed by the script
 
 - [ ] **Push to RubyGems**: Publish the exact file the script built
 ```bash
-gem push "cov-loupe-$VERSION.gem"
+gem push "pkg/release/cov-loupe-$VERSION.gem"
 ```
 
 - [ ] **Verify publication**: Check gem appears on RubyGems.org
@@ -198,8 +214,14 @@ gem push "cov-loupe-$VERSION.gem"
 
 - [ ] **Create GitHub release**: Go to https://github.com/keithrbennett/cov-loupe/releases/new
     - Select the tag you just pushed
-    - Title: `Version <VERSION>`
-    - Description: Copy relevant sections from RELEASE_NOTES.md
+    - Title: `Version $VERSION`
+    - Description: Copy the body of the version's section from `RELEASE_NOTES.md`
+      (omitting the `## v<version>` heading, since the title already has the version).
+      Before pasting, join each item's hard-wrapped lines into a single line — GitHub
+      renders newlines in release descriptions as line breaks — while keeping each list
+      item and nested item on its own line (preserving nested indentation) and leaving
+      code blocks and tables unchanged. Only rewrap the pasted text, not `RELEASE_NOTES.md`
+      itself.
     - Attach the `.gem` file (optional)
 
 ### 8. Post-Release

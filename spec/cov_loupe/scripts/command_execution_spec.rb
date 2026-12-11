@@ -25,6 +25,49 @@ RSpec.describe CovLoupe::Scripts::CommandExecution do
         end
         expect(err).to include('Command failed: false')
       end
+
+      it 'formats array commands nicely on failure and closes child stdin' do
+        stdin_double = instance_double(IO, close: nil)
+        status_double = instance_double(Process::Status, success?: false)
+        thread_double = instance_double(Thread, value: status_double)
+        allow(Open3).to receive(:popen2e).and_yield(stdin_double, [], thread_double)
+
+        _result, _out, err = capture_io do
+          expect { executor.run_command(%w[git push], print_output: true) }.to raise_error(SystemExit)
+        end
+        expect(stdin_double).to have_received(:close)
+        expect(err).to include('Command failed: git push')
+      end
+    end
+
+    describe '#run_interactive' do
+      it 'runs an array command via Kernel.system' do
+        allow(Kernel).to receive(:system).with('gh', 'run', 'watch').and_return(true)
+        _result, out, _err = capture_io { executor.run_interactive(%w[gh run watch]) }
+        expect(out).to include('→ gh run watch')
+      end
+
+      it 'runs a string command via Kernel.system' do
+        allow(Kernel).to receive(:system).with('echo hi').and_return(true)
+        _result, out, _err = capture_io { executor.run_interactive('echo hi') }
+        expect(out).to include('→ echo hi')
+      end
+
+      it 'aborts when the command fails' do
+        allow(Kernel).to receive(:system).with('false').and_return(false)
+        _result, _out, err = capture_io do
+          expect { executor.run_interactive('false') }.to raise_error(SystemExit)
+        end
+        expect(err).to include('Command failed: false')
+      end
+
+      it 'aborts when the command is not found' do
+        allow(Kernel).to receive(:system).with('missing-cmd').and_return(nil)
+        _result, _out, err = capture_io do
+          expect { executor.run_interactive('missing-cmd') }.to raise_error(SystemExit)
+        end
+        expect(err).to include('Command not found: missing-cmd')
+      end
     end
 
     context 'when fail_on_error is true and captured command fails' do

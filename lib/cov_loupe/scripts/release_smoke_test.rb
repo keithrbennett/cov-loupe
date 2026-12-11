@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'digest'
 require 'fileutils'
 require 'json'
 require 'open3'
@@ -29,16 +30,18 @@ module CovLoupe
       # The demo project the gem ships, relative to the installed gem.
       DEMO_PROJECT = 'docs/fixtures/demo_project'
 
-      # gem_file defaults to the gem bin/pre-release-check builds for the current version, in
-      # the repository root, or else the one rake build writes to pkg/.
+      # gem_file defaults to pkg/release/cov-loupe-<VERSION>.gem (built by bin/pre-release-check,
+      # separate from pkg/ where rake build writes).
       def initialize(gem_file = nil)
         @gem_file = gem_file
       end
 
       def call
+        $stdout.sync = true
         gem_file = resolve_gem_file
         spec = gem_spec(gem_file)
         version = spec.version.to_s
+        puts "Testing #{gem_file} (SHA256: #{Digest::SHA256.file(gem_file).hexdigest})"
 
         Dir.mktmpdir('cov-loupe-smoke') do |gem_home|
           # Resolved, because the installed gem reports paths from __dir__, which resolves
@@ -61,12 +64,15 @@ module CovLoupe
           return path
         end
 
-        version = ReleaseMetadata.version_from(ROOT.join('lib/cov_loupe/version.rb').read) or
-          abort_with('Could not read the version from lib/cov_loupe/version.rb')
-        name = "cov-loupe-#{version}.gem"
-        [ROOT.join(name), ROOT.join('pkg', name)].find(&:file?) or
-          abort_with("#{name} not found in the repository root or pkg/; run bin/pre-release-check " \
-                     "(or rake build) first, or pass a gem path: rake 'release:smoke_test[path.gem]'")
+        version = ReleaseMetadata.version_from(
+          ROOT.join('lib/cov_loupe/version.rb').read(encoding: 'UTF-8')
+        ) or abort_with('Could not read the version from lib/cov_loupe/version.rb')
+        relative_path = ReleaseMetadata.release_gem_path(version)
+        release_gem = ROOT.join(relative_path)
+        return release_gem if release_gem.file?
+
+        abort_with("#{relative_path} not found; run bin/pre-release-check first, " \
+                   "or pass a gem path: rake 'release:smoke_test[path.gem]'")
       end
 
       # The gem's specification; --version must print the version it declares.

@@ -120,5 +120,86 @@ RSpec.describe CovLoupe::Scripts::ReleaseMetadata do
       source = "## v7.0.0\n\n- Old change\n\n## Unreleased\n\n- Pending change\n"
       expect(described_class.unreleased_content?(source)).to be(true)
     end
+
+    it 'returns false when the Unreleased section has only placeholder subheadings and comments' do
+      source = "## Unreleased\n\n### Added\n\n<!-- add entries here -->\n\n## v7.0.0\n\n- Old change\n"
+      expect(described_class.unreleased_content?(source)).to be(false)
+    end
+  end
+
+  describe '.release_gem_path' do
+    it 'returns the release gem path under pkg/release/' do
+      expect(described_class.release_gem_path('7.1.0')).to eq(Pathname.new('pkg/release/cov-loupe-7.1.0.gem'))
+    end
+  end
+
+  describe '.release_section_content?' do
+    it 'returns true when the version section has non-blank content' do
+      source = "## Unreleased\n\n## v7.1.0\n\n- A change\n\n## v7.0.0\n"
+      expect(described_class.release_section_content?(source, '7.1.0')).to be(true)
+    end
+
+    it 'returns false when the version section is empty or only blank lines' do
+      source = "## Unreleased\n\n## v7.1.0\n\n\n## v7.0.0\n\n- Old change\n"
+      expect(described_class.release_section_content?(source, '7.1.0')).to be(false)
+    end
+
+    it 'returns false when the version heading is missing' do
+      expect(described_class.release_section_content?("## v7.0.0\n\n- Old\n", '7.1.0')).to be(false)
+    end
+
+    it 'returns false when the version heading is the last line' do
+      source = "## v7.0.0\n\n- Old\n\n## v7.1.0"
+      expect(described_class.release_section_content?(source, '7.1.0')).to be(false)
+    end
+
+    {
+      'a subheading'                 => "### Breaking\n",
+      'nested subheadings with CRLF' => "### Breaking\r\n\r\n#### Details\r\n",
+      'a single-line comment'        => "<!-- TODO -->\n",
+      'a multi-line comment'         => "<!--\n  TODO: write notes\n-->\n",
+      'an unterminated comment'      => "<!-- TODO\n- not rendered\n",
+      'subheadings and comments'     => "### Breaking\n\n<!-- TODO -->\n\n### Fixed\n",
+    }.each do |description, body|
+      it "returns false when the section has only #{description}" do
+        source = "## v7.1.0\n\n#{body}\n## v7.0.0\n\n- Old change\n"
+        expect(described_class.release_section_content?(source, '7.1.0')).to be(false)
+      end
+    end
+
+    {
+      'a bullet under a subheading'     => "### Breaking\n\n- Removed a method\n",
+      'text after a comment'            => "<!-- note --> Fixed a bug\n",
+      'text after a multi-line comment' => "<!--\nTODO\n-->\nFixed a bug\n",
+      'hash marks in prose'             => "Use `##` in headings\n",
+    }.each do |description, body|
+      it "returns true when the section has #{description}" do
+        source = "## v7.1.0\n\n#{body}\n## v7.0.0\n"
+        expect(described_class.release_section_content?(source, '7.1.0')).to be(true)
+      end
+    end
+  end
+
+  describe '.empty_section_guidance' do
+    {
+      '7.1.0'       => 'v7.1.0.pre.*',
+      '7.1.0.pre.2' => 'v7.1.0.pre.*',
+      '8.0.0.rc.1'  => 'v8.0.0.pre.*',
+    }.each do |version, expected|
+      it "points #{version} at #{expected} sections" do
+        expect(described_class.empty_section_guidance(version)).to include("earlier #{expected} sections")
+      end
+    end
+  end
+
+  describe '.latest_released_version' do
+    it 'returns the highest valid released version across headings' do
+      source = "## Unreleased\n\n## v7.1.0.pre.1\n\n## v7.0.0 (Breaking)\n\n## v6.2.1\n"
+      expect(described_class.latest_released_version(source)).to eq(Gem::Version.new('7.1.0.pre.1'))
+    end
+
+    it 'returns nil when no released headings exist' do
+      expect(described_class.latest_released_version("## Unreleased\n")).to be_nil
+    end
   end
 end

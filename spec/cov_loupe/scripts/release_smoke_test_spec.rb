@@ -7,7 +7,7 @@ require 'cov_loupe/scripts/release_smoke_test'
 
 RSpec.describe CovLoupe::Scripts::ReleaseSmokeTest do
   let(:root) { Pathname.new(Dir.mktmpdir) }
-  let(:gem_file) { root.join('cov-loupe-7.1.0.gem') }
+  let(:gem_file) { root.join('pkg/release/cov-loupe-7.1.0.gem') }
   let(:success) { instance_double(Process::Status, success?: true) }
   let(:failure) { instance_double(Process::Status, success?: false) }
   let(:gem_version) { '7.1.0' }
@@ -48,6 +48,7 @@ RSpec.describe CovLoupe::Scripts::ReleaseSmokeTest do
   before do
     stub_const('CovLoupe::Scripts::ReleaseSmokeTest::ROOT', root)
     FileUtils.mkdir_p(root.join('lib/cov_loupe'))
+    FileUtils.mkdir_p(gem_file.dirname)
     root.join('lib/cov_loupe/version.rb').write("VERSION = '7.1.0'\n")
     gem_file.write('')
     stub_gem(gem_version)
@@ -73,8 +74,8 @@ RSpec.describe CovLoupe::Scripts::ReleaseSmokeTest do
     status, out, _err = run_smoke_test
 
     expect(status).to eq(0)
-    expect(out).to include('✓ --version prints the version', '✓ MCP server answers a help call',
-      'Smoke test passed for cov-loupe-7.1.0.gem.')
+    expect(out).to include("Testing #{gem_file} (SHA256:", '✓ --version prints the version',
+      '✓ MCP server answers a help call', 'Smoke test passed for cov-loupe-7.1.0.gem.')
     install = calls.first
     expect(install[:cmd].drop(1)).to eq(['install', '--local', '--no-document', '--ignore-dependencies',
       '--install-dir', install[:chdir], gem_file.to_s])
@@ -242,20 +243,14 @@ RSpec.describe CovLoupe::Scripts::ReleaseSmokeTest do
     expect(err).to include('could not run')
   end
 
-  it 'uses the gem rake build wrote to pkg/ when the root has none' do
+  it 'aborts when pkg/release/ has no gem even if pkg/ has one' do
     gem_file.delete
     pkg_gem = root.join('pkg/cov-loupe-7.1.0.gem')
     FileUtils.mkdir_p(pkg_gem.dirname)
     pkg_gem.write('')
-    run_smoke_test
-    expect(calls.first[:cmd]).to include(pkg_gem.to_s)
-  end
-
-  it 'aborts, naming the places it looked, when there is no gem file' do
-    gem_file.delete
     status, _out, err = run_smoke_test
     expect(status).to eq(1)
-    expect(err).to include('cov-loupe-7.1.0.gem not found in the repository root or pkg/')
+    expect(err).to include('pkg/release/cov-loupe-7.1.0.gem not found; run bin/pre-release-check first')
   end
 
   it 'uses a gem file given as an argument, and rejects a directory' do

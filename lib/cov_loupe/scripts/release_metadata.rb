@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'pathname'
+
 module CovLoupe
   module Scripts
     # @api private
@@ -10,6 +12,20 @@ module CovLoupe
       # An optional annotation after whitespace (e.g. "## Unreleased (Breaking)") is captured
       # so release:bump can carry it onto the new version heading.
       UNRELEASED_HEADING = /^## Unreleased(?:[ \t]+(?<annotation>[^\r\n]*?))?[ \t]*\r?$/
+      # Everything after the version token on a release heading: end of line, or whitespace
+      # and an annotation. Shared by RELEASE_HEADING and release_heading_pattern.
+      RELEASE_HEADING_TAIL = /(?:[ \t]+[^\r\n]*)?\r?$/
+      RELEASE_HEADING = /^## v(?<version>\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*)#{RELEASE_HEADING_TAIL.source}/
+      SECTION_HEADING = /^##(?:[ \t]|$)/
+      # Lower-level headings (e.g. a placeholder "### Breaking") and HTML comments (e.g.
+      # "<!-- TODO -->", possibly spanning lines or left unterminated) are not release notes.
+      SUBHEADING = /\A[ \t]{0,3}\#{3,6}(?:[ \t]|\r?$)/
+      HTML_COMMENT = /<!--.*?(?:-->|\z)/m
+      RELEASE_GEM_DIR = Pathname.new('pkg/release').freeze
+
+      def self.release_gem_path(version)
+        RELEASE_GEM_DIR.join("cov-loupe-#{version}.gem")
+      end
 
       # A version is valid only if RubyGems accepts it AND Gem::Version#to_s reproduces it
       # verbatim. #to_s is what `gem build` uses for the built gem's filename, so this is the
@@ -46,19 +62,52 @@ module CovLoupe
       # after it is neither whitespace nor end-of-line. This is intentional: a heading
       # counts as "already released" for a version regardless of trailing prose.
       def self.release_heading?(source, version)
-        heading = /^## v#{Regexp.escape(version)}(?:[ \t]+.*)?\r?$/
-        source.match?(heading)
+        source.match?(release_heading_pattern(version))
+      end
+
+      def self.release_section_content?(source, version)
+        section_content?(source, release_heading_pattern(version))
+      end
+
+      # Guidance for an empty release section. Prerelease notes are consolidated from the
+      # sections of the stable base version ("v7.1.0.pre.*"), never "v7.1.0.pre.1.pre.*".
+      def self.empty_section_guidance(version)
+        base = Gem::Version.new(version).release
+        "add release notes (or consolidate notes from any earlier v#{base}.pre.* sections)"
+      end
+
+      def self.latest_released_version(source)
+        versions = source.lines.filter_map do |line|
+          match = line.match(RELEASE_HEADING)
+          next unless match && valid_version?(match[:version])
+
+          Gem::Version.new(match[:version])
+        end
+        versions.max
       end
 
       def self.unreleased_content?(source)
+        section_content?(source, UNRELEASED_HEADING)
+      end
+
+      def self.release_heading_pattern(version)
+        /^## v#{Regexp.escape(version)}#{RELEASE_HEADING_TAIL.source}/
+      end
+      private_class_method :release_heading_pattern
+
+      # True if the "##" section introduced by the first line matching heading_pattern has
+      # real notes: anything other than blank lines, lower-level headings, and HTML comments.
+      def self.section_content?(source, heading_pattern)
         lines = source.lines
-        heading_index = lines.index { |line| line.match?(UNRELEASED_HEADING) }
+        heading_index = lines.index { |line| line.match?(heading_pattern) }
         return false unless heading_index
 
-        content = lines[(heading_index + 1)..] || []
-        section = content.take_while { |line| !line.match?(/^##(?:[ \t]|$)/) }
-        section.any? { |line| !line.strip.empty? }
+        section = lines[(heading_index + 1)..].take_while { |line| !line.match?(SECTION_HEADING) }
+        section.join.gsub(HTML_COMMENT, '').lines.any? do |line|
+          !line.strip.empty? && !line.match?(SUBHEADING)
+        end
       end
+      private_class_method :section_content?
     end
   end
 end
