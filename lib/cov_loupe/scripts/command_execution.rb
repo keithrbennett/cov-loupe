@@ -21,6 +21,15 @@ module CovLoupe
         end
       end
 
+      # Runs a command with inherited stdio (attached to the current terminal), e.g. `gh run watch`.
+      def run_interactive(cmd)
+        puts "→ #{command_display(cmd)}"
+        $stdout.flush
+        result = cmd.is_a?(Array) ? Kernel.system(*cmd) : Kernel.system(cmd)
+        abort_with("Command not found: #{command_display(cmd)}") if result.nil?
+        abort_with("Command failed: #{command_display(cmd)}") unless result
+      end
+
       # Execute a command and return stdout and success status.
       #
       # @param cmd [String, Array<String>] The shell command to run.
@@ -52,7 +61,8 @@ module CovLoupe
         status = nil
 
         begin
-          popen_command(cmd) do |_stdin, stdout_err, wait_thr|
+          popen_command(cmd) do |stdin, stdout_err, wait_thr|
+            stdin&.close
             stdout_err.each do |line|
               print line
               output << line
@@ -65,7 +75,7 @@ module CovLoupe
         end
 
         if fail_on_error && !status&.success?
-          abort_with("Command failed: #{cmd}")
+          abort_with("Command failed: #{command_display(cmd)}")
         end
 
         output.strip

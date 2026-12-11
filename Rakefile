@@ -97,11 +97,12 @@ namespace :release do
 
   desc 'Run pre-release checks (same as bin/pre-release-check); pass rerun_ci to force a fresh CI run'
   task :check, [:rerun_ci] do |_task, args|
-    CovLoupe::Scripts::PreReleaseCheck.new(rerun_ci: args[:rerun_ci] == 'rerun_ci').call
+    rerun_ci = CovLoupe::Scripts::PreReleaseCheck.rerun_ci_from_rake_args(args.to_a)
+    CovLoupe::Scripts::PreReleaseCheck.new(rerun_ci: rerun_ci).call
   end
 
-  desc 'Install the built release gem into a temporary gem directory and run it (default: the gem ' \
-    'bin/pre-release-check built for the current version)'
+  desc 'Install the built release gem into a temporary gem directory and run it (default: ' \
+    'pkg/release/cov-loupe-<VERSION>.gem built by bin/pre-release-check)'
   task :smoke_test, [:gem_file] do |_task, args|
     CovLoupe::Scripts::ReleaseSmokeTest.new(args[:gem_file]).call
   end
