@@ -20,8 +20,9 @@ module CovLoupe
 
         version_file = ROOT.join('lib/cov_loupe/version.rb')
         notes_file = ROOT.join('RELEASE_NOTES.md')
-        version_source = version_file.read(encoding: 'UTF-8')
-        notes_source = notes_file.read(encoding: 'UTF-8')
+        # Binary mode, so that Windows does not convert the files' line endings.
+        version_source = version_file.read(mode: 'rb', encoding: 'UTF-8')
+        notes_source = notes_file.read(mode: 'rb', encoding: 'UTF-8')
 
         previous_version = ReleaseMetadata.version_from(version_source)
         abort_with("Could not find exactly one VERSION assignment in #{version_file}") unless
@@ -40,8 +41,8 @@ module CovLoupe
         updated_version = ReleaseMetadata.replace_version(version_source, @version)
         updated_notes = insert_release_heading(notes_source, unreleased_ranges.first)
 
-        version_file.write(updated_version, encoding: 'UTF-8')
-        notes_file.write(updated_notes, encoding: 'UTF-8')
+        version_file.binwrite(updated_version)
+        notes_file.binwrite(updated_notes)
         puts "Updated lib/cov_loupe/version.rb and RELEASE_NOTES.md for v#{@version}."
         unless ReleaseMetadata.release_section_content?(updated_notes, @version)
           warn("WARNING: RELEASE_NOTES.md section for v#{@version} is empty (placeholders such as " \

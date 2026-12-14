@@ -39,11 +39,11 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
   end
 
   it 'moves an annotation onto the new version heading with CRLF line endings' do
-    notes_file.write("## Unreleased (Breaking)  \r\n\r\n- Changes\r\n")
+    notes_file.binwrite("## Unreleased (Breaking)  \r\n\r\n- Changes\r\n")
 
     _out, _err = capture_io { bump.call }
 
-    expect(notes_file.read).to eq("## Unreleased\r\n\r\n## v7.1.0 (Breaking)\r\n\r\n- Changes\r\n")
+    expect(notes_file.binread).to eq("## Unreleased\r\n\r\n## v7.1.0 (Breaking)\r\n\r\n- Changes\r\n")
   end
 
   it 'does not treat a heading that only starts with Unreleased as the Unreleased heading' do
@@ -304,14 +304,17 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
     expect(notes_file.read).to eq(original_notes)
   end
 
-  it 'preserves CRLF line endings in both files' do
-    version_file.write("module CovLoupe\r\n  VERSION = '7.0.0.pre.1' unless defined?(CovLoupe::VERSION)\r\nend\r\n")
-    notes_file.write("# Release Notes\r\n\r\n## Unreleased\r\n\r\n- Changes for the next release\r\n")
+  { 'LF' => "\n", 'CRLF' => "\r\n" }.each do |name, newline|
+    it "preserves #{name} line endings in both files" do
+      version_source = "module CovLoupe\n  VERSION = '%s'\nend\n".gsub("\n", newline)
+      version_file.binwrite(format(version_source, '7.0.0'))
+      notes_file.binwrite("# Release Notes\n\n## Unreleased\n\n- A change\n".gsub("\n", newline))
 
-    _out, _err = capture_io { bump.call }
+      _out, _err = capture_io { bump.call }
 
-    expect(version_file.read).to include("VERSION = '7.1.0' unless defined?(CovLoupe::VERSION)\r\n")
-    expect(notes_file.read)
-      .to include("## Unreleased\r\n\r\n## v7.1.0\r\n\r\n- Changes for the next release\r\n")
+      expect(version_file.binread).to eq(format(version_source, '7.1.0'))
+      expect(notes_file.binread)
+        .to eq("# Release Notes\n\n## Unreleased\n\n## v7.1.0\n\n- A change\n".gsub("\n", newline))
+    end
   end
 end
