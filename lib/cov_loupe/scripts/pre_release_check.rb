@@ -43,6 +43,8 @@ module CovLoupe
           @tag_name = "v#{@version}"
           puts "✓ Preparing release for version #{@version}"
 
+          verify_tag_new!
+
           verify_release_notes!
           puts "✓ Release notes found for #{@tag_name}"
           warn_about_unreleased_content!
@@ -208,9 +210,9 @@ module CovLoupe
         unless ReleaseMetadata.release_heading?(release_notes, @version)
           abort_with(
             "Add a '## #{@tag_name}' section to RELEASE_NOTES.md before releasing.\n" \
-            "Run `bundle exec rake \"release:bump[#{@version}]\"` (or the version you want to release) " \
-            'to update lib/cov_loupe/version.rb and RELEASE_NOTES.md, then commit and push ' \
-            'before running bin/pre-release-check.'
+            "Run `bundle exec rake \"release:bump[#{@version}]\"` (or the version you want\n" \
+            "to release) to update lib/cov_loupe/version.rb and RELEASE_NOTES.md,\n" \
+            'then commit and push before running bin/pre-release-check.'
           )
         end
         return if ReleaseMetadata.release_section_content?(release_notes, @version)
@@ -241,7 +243,12 @@ module CovLoupe
           abort_with("Tag #{@tag_name} appeared #{context}. Check whether #{@version} was already " \
                      'released before continuing.')
         else
-          abort_with("Tag #{@tag_name} already exists. Bump the version before releasing.")
+          abort_with(
+            "Tag #{@tag_name} already exists (lib/cov_loupe/version.rb is still at #{@version}).\n" \
+            "Run `bundle exec rake \"release:bump[<NEW_VERSION>]\"` to update\n" \
+            "lib/cov_loupe/version.rb and RELEASE_NOTES.md, then commit and push\n" \
+            'before running bin/pre-release-check.'
+          )
         end
       end
 

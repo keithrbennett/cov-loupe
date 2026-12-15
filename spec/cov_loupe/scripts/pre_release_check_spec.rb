@@ -161,7 +161,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     end
 
     it 'aborts if not on main branch' do
-      mock_commands(git_clean_commands + branch_commands('feature-branch'))
+      mock_commands(git_clean_commands + tag_check_commands + branch_commands('feature-branch'))
       _result, _out, err = capture_io do
         expect { script.call }.to raise_error(SystemExit)
       end
@@ -171,6 +171,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     it 'aborts if local is behind remote' do
       mock_commands(
         git_clean_commands +
+        tag_check_commands +
         branch_commands('main') +
         sync_commands(local: 'sha1', remote: 'sha2', base: 'sha1') # base == local (behind)
       )
@@ -184,6 +185,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     it 'aborts if local is ahead of remote' do
       mock_commands(
         git_clean_commands +
+        tag_check_commands +
         branch_commands('main') +
         sync_commands(local: 'sha1', remote: 'sha2', base: 'sha2') # base == remote (ahead)
       )
@@ -197,6 +199,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     it 'aborts if local has diverged from remote' do
       mock_commands(
         git_clean_commands +
+        tag_check_commands +
         branch_commands('main') +
         sync_commands(local: 'sha1', remote: 'sha2', base: 'sha3') # base != local and != remote (diverged)
       )
@@ -227,7 +230,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     end
 
     it 'suggests bumping the exact prerelease version when its release notes heading is missing' do
-      mock_commands(git_clean_commands)
+      mock_commands(git_clean_commands + tag_check_commands('v7.1.0.pre.1'))
       allow(version_file).to receive(:read).with(encoding: 'UTF-8')
         .and_return("module CovLoupe\n  VERSION = '7.1.0.pre.1'\nend")
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
@@ -259,7 +262,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     end
 
     it 'aborts if the release notes section is empty' do
-      mock_commands(git_clean_commands)
+      mock_commands(git_clean_commands + tag_check_commands)
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
         .and_return("## Unreleased\n\n## v1.2.3\n\n## v1.2.2\n\n- Old\n")
 
@@ -273,7 +276,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     end
 
     it 'aborts if the release notes section has only subheadings and comments' do
-      mock_commands(git_clean_commands)
+      mock_commands(git_clean_commands + tag_check_commands)
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
         .and_return("## v1.2.3\n\n### Breaking\n\n<!-- TODO:\n  write notes -->\n\n## v1.2.2\n\n- Old\n")
 
@@ -285,7 +288,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     end
 
     it 'points to the stable base version when a prerelease section is empty' do
-      mock_commands(git_clean_commands)
+      mock_commands(git_clean_commands + tag_check_commands('v7.1.0.pre.2'))
       allow(version_file).to receive(:read).with(encoding: 'UTF-8')
         .and_return("module CovLoupe\n  VERSION = '7.1.0.pre.2'\nend")
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
@@ -300,7 +303,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     end
 
     it 'mentions Unreleased when the release section is empty but Unreleased has notes' do
-      mock_commands(git_clean_commands)
+      mock_commands(git_clean_commands + tag_check_commands)
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
         .and_return("## Unreleased\n\n- Pending\n\n## v1.2.3\n\n## v1.2.2\n")
 
@@ -311,20 +314,47 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
       expect(err).to include("Notes are still under '## Unreleased'; move them under '## v1.2.3'.")
     end
 
-    it 'checks whether the tag exists before querying CI' do
+    it 'aborts with release:bump guidance before release notes when the tag already exists locally' do
+      allow(Open3).to receive(:capture3).and_call_original
+      mock_commands(
+        git_clean_commands +
+        [[['git', 'tag', '-l', 'v1.2.3'], "v1.2.3\n"]]
+      )
+      allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
+        .and_return("## Unreleased\n\n- Pending\n\n## v1.2.3\n\n- Released\n")
+
+      _result, out, err = capture_io do
+        expect { script.call }.to raise_error(SystemExit)
+      end
+
+      aggregate_failures do
+        expect(err).to include(
+          'Tag v1.2.3 already exists (lib/cov_loupe/version.rb is still at 1.2.3).',
+          'bundle exec rake "release:bump[<NEW_VERSION>]"'
+        )
+        expect(release_notes).not_to have_received(:read)
+        expect(out).not_to include('Release notes found')
+        expect(err).not_to include("still has content under '## Unreleased'")
+        expect(Open3).not_to have_received(:capture3).with(*ci_list_command(head_sha))
+      end
+    end
+
+    it 'checks whether a remote-fetched tag exists before querying CI' do
       allow(Open3).to receive(:capture3).and_call_original
       mock_commands(
         git_clean_commands +
         branch_commands('main') +
-        sync_commands(local: head_sha, remote: head_sha) +
-        [[['git', 'tag', '-l', 'v1.2.3'], "v1.2.3\n"]]
+        sync_commands(local: head_sha, remote: head_sha)
       )
+      status = instance_double(Process::Status, success?: true)
+      allow(Open3).to receive(:capture3).with('git', 'tag', '-l', 'v1.2.3')
+        .and_return(['', '', status], ["v1.2.3\n", '', status])
 
       _result, _out, err = capture_io do
         expect { script.call }.to raise_error(SystemExit)
       end
 
-      expect(err).to include('Tag v1.2.3 already exists')
+      expect(err).to include('Tag v1.2.3 already exists', 'bundle exec rake "release:bump[<NEW_VERSION>]"')
       expect(Open3).not_to have_received(:capture3).with(*ci_list_command(head_sha))
     end
 
@@ -393,7 +423,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
       )
       status = instance_double(Process::Status, success?: true)
       allow(Open3).to receive(:capture3).with('git', 'tag', '-l', 'v1.2.3')
-        .and_return(['', '', status], ["v1.2.3\n", '', status])
+        .and_return(['', '', status], ['', '', status], ["v1.2.3\n", '', status])
 
       _result, _out, err = capture_io do
         expect { script.call }.to raise_error(SystemExit)
@@ -404,7 +434,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
 
     it 'checks the release heading before querying CI' do
       allow(Open3).to receive(:capture3).and_call_original
-      mock_commands(git_clean_commands)
+      mock_commands(git_clean_commands + tag_check_commands)
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
         .and_return("## Unreleased\n\n- Changes\n")
 

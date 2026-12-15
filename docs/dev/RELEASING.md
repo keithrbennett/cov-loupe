@@ -11,8 +11,9 @@ runs the same code; use `bundle exec rake "release:check[rerun_ci]"` for `--reru
 Run it on `main` after committing **and pushing** the version and release notes: it
 requires a clean tree and `HEAD == origin/main`.
 
-The script first checks the local state: clean tree, valid version, non-empty release
-notes, `main` branch in sync with `origin/main`, and no existing release tag. It then
+The script first checks the local state: clean tree, valid version, no existing release
+tag (checked locally before release notes and re-checked after fetching tags from
+`origin`), non-empty release notes, and `main` branch in sync with `origin/main`. It then
 looks at the newest `test.yml` run for the exact HEAD commit (by `startedAt`, which
 a re-run updates, with the run ID breaking ties; a run with an unreadable timestamp
 aborts the check):
