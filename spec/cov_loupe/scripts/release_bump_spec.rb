@@ -26,7 +26,8 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
     _out, _err = capture_io { bump.call }
 
     expect(version_file.read).to include("VERSION = '7.1.0'")
-    expect(notes_file.read).to include("## Unreleased\n\n## v7.1.0\n\n- Changes for the next release\n")
+    expect(notes_file.read)
+      .to include("## Unreleased\n\n_No entries yet._\n\n## v7.1.0\n\n- Changes for the next release\n")
   end
 
   it 'moves an annotation on the Unreleased heading onto the new version heading' do
@@ -34,8 +35,9 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
 
     _out, _err = capture_io { bump.call }
 
-    expect(notes_file.read)
-      .to include("## Unreleased\n\n## v7.1.0 (Breaking)\n\n- Changes for the next release\n")
+    expect(notes_file.read).to include(
+      "## Unreleased\n\n_No entries yet._\n\n## v7.1.0 (Breaking)\n\n- Changes for the next release\n"
+    )
   end
 
   it 'moves an annotation onto the new version heading with CRLF line endings' do
@@ -43,7 +45,91 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
 
     _out, _err = capture_io { bump.call }
 
-    expect(notes_file.binread).to eq("## Unreleased\r\n\r\n## v7.1.0 (Breaking)\r\n\r\n- Changes\r\n")
+    expect(notes_file.binread)
+      .to eq("## Unreleased\r\n\r\n_No entries yet._\r\n\r\n## v7.1.0 (Breaking)\r\n\r\n- Changes\r\n")
+  end
+
+  it 'strips a leftover placeholder from the finalized release section' do
+    notes_file.write(<<~MD)
+      # Release Notes
+
+      ## Unreleased
+
+      _No entries yet._
+
+      - Added feature.
+
+      ## v7.0.0
+    MD
+
+    _out, _err = capture_io { bump.call }
+
+    expect(notes_file.read).to eq(<<~MD)
+      # Release Notes
+
+      ## Unreleased
+
+      _No entries yet._
+
+      ## v7.1.0
+
+      - Added feature.
+
+      ## v7.0.0
+    MD
+  end
+
+  it 'leaves one blank line and warns when finalizing a placeholder-only unreleased section' do
+    notes_file.write(<<~MD)
+      # Release Notes
+
+      ## Unreleased
+
+      _No entries yet._
+
+      ## v7.0.0
+
+      - Old.
+    MD
+
+    _result, _out, err = capture_io { bump.call }
+
+    expect(err).to include('WARNING: RELEASE_NOTES.md section for v7.1.0 is empty')
+    expect(notes_file.read).to eq(<<~MD)
+      # Release Notes
+
+      ## Unreleased
+
+      _No entries yet._
+
+      ## v7.1.0
+
+      ## v7.0.0
+
+      - Old.
+    MD
+  end
+
+  it 'handles a placeholder at EOF, CRLF line endings, and preserves extra blank lines elsewhere' do
+    notes_file.binwrite(
+      "# Release Notes\r\n\r\n## Unreleased\r\n\r\n_No entries yet._\r\n\r\n- A\r\n\r\n\r\n- B\r\n"
+    )
+    _out, _err = capture_io { bump.call }
+    expect(notes_file.binread).to eq(
+      "# Release Notes\r\n\r\n## Unreleased\r\n\r\n_No entries yet._\r\n\r\n" \
+      "## v7.1.0\r\n\r\n- A\r\n\r\n\r\n- B\r\n"
+    )
+
+    notes_file.binwrite("# Release Notes\n\n## Unreleased\n\n_No entries yet._\n")
+    _result, _out, err = capture_io { bump.call }
+    expect(err).to include('WARNING:')
+    expect(notes_file.binread).to eq("# Release Notes\n\n## Unreleased\n\n_No entries yet._\n\n## v7.1.0\n")
+
+    notes_file.binwrite("# Release Notes\n\n## Unreleased\n\n_No entries yet._\n- Adjacent bullet.\n")
+    _out, _err = capture_io { bump.call }
+    expect(notes_file.binread).to eq(
+      "# Release Notes\n\n## Unreleased\n\n_No entries yet._\n\n## v7.1.0\n\n- Adjacent bullet.\n"
+    )
   end
 
   it 'does not treat a heading that only starts with Unreleased as the Unreleased heading' do
@@ -112,8 +198,9 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
 
       _out, _err = capture_io { bump.call }
 
-      expect(notes_file.read(encoding: 'UTF-8'))
-        .to eq("#{example}\n## Unreleased\n\n## v7.1.0 <!-- draft -->\n\n- Fix\n\n#{example}")
+      expect(notes_file.read(encoding: 'UTF-8')).to eq(
+        "#{example}\n## Unreleased\n\n_No entries yet._\n\n## v7.1.0 <!-- draft -->\n\n- Fix\n\n#{example}"
+      )
     end
 
     it "rejects notes whose only Unreleased heading is inside #{description}" do
@@ -150,7 +237,7 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
     _out, _err = capture_io { bump.call }
 
     expect(version_file.read).to include("VERSION = '7.1.0'")
-    expect(notes_file.read).to include("## Unreleased\n\n## v7.1.0\n")
+    expect(notes_file.read).to include("## Unreleased\n\n_No entries yet._\n\n## v7.1.0\n")
   end
 
   it 'reads the files as UTF-8 whatever the default encoding is' do
@@ -163,7 +250,8 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
       Encoding.default_external = default_encoding
     end
 
-    expect(notes_file.read(encoding: 'UTF-8')).to eq("## Unreleased\n\n## v7.1.0\n\n- Café\n")
+    expect(notes_file.read(encoding: 'UTF-8'))
+      .to eq("## Unreleased\n\n_No entries yet._\n\n## v7.1.0\n\n- Café\n")
   end
 
   it 'rejects a target version older than current VERSION' do
@@ -314,7 +402,8 @@ RSpec.describe CovLoupe::Scripts::ReleaseBump do
 
       expect(version_file.binread).to eq(format(version_source, '7.1.0'))
       expect(notes_file.binread)
-        .to eq("# Release Notes\n\n## Unreleased\n\n## v7.1.0\n\n- A change\n".gsub("\n", newline))
+        .to eq("# Release Notes\n\n## Unreleased\n\n_No entries yet._\n\n## v7.1.0\n\n- A change\n"
+          .gsub("\n", newline))
     end
   end
 end

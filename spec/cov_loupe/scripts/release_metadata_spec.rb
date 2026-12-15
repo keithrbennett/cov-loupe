@@ -140,6 +140,11 @@ RSpec.describe CovLoupe::Scripts::ReleaseMetadata do
       expect(described_class.unreleased_content?(source)).to be(true)
     end
 
+    it 'returns false when the Unreleased section has only the placeholder line' do
+      source = "## Unreleased\n\n_No entries yet._\n\n## v7.0.0\n\n- Old change\n"
+      expect(described_class.unreleased_content?(source)).to be(false)
+    end
+
     it 'returns false when the Unreleased section has only placeholder subheadings and comments' do
       source = "## Unreleased\n\n### Added\n\n<!-- add entries here -->\n\n## v7.0.0\n\n- Old change\n"
       expect(described_class.unreleased_content?(source)).to be(false)
@@ -184,6 +189,7 @@ RSpec.describe CovLoupe::Scripts::ReleaseMetadata do
       'a horizontal rule'            => "---\n\n* * *\n",
       'empty list items'             => "* \n-\n1.\r\n",
       'a bare ## with CRLF after it' => "\r\n##\r\n\r\n- Another section\r\n",
+      'the unreleased placeholder'   => "_No entries yet._\n",
       'subheadings and comments'     => "### Breaking\n\n<!-- TODO -->\n\n### Fixed\n",
     }.each do |description, body|
       it "returns false when the section has only #{description}" do

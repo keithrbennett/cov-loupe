@@ -37,7 +37,9 @@ module CovLoupe
       # code block is code, and a fence inside a comment is a comment).
       CODE_OR_COMMENT = /#{FENCED_CODE}|#{HTML_COMMENT}/
       # Lines that are not release notes.
-      NON_CONTENT = [BLANK_OR_EMPTY_ITEM, HORIZONTAL_RULE, SUBHEADING].freeze
+      UNRELEASED_PLACEHOLDER = '_No entries yet._'
+      UNRELEASED_PLACEHOLDER_LINE = /\A[ \t]*#{Regexp.escape(UNRELEASED_PLACEHOLDER)}\s*\z/
+      NON_CONTENT = [BLANK_OR_EMPTY_ITEM, HORIZONTAL_RULE, SUBHEADING, UNRELEASED_PLACEHOLDER_LINE].freeze
       RELEASE_GEM_DIR = Pathname.new('pkg/release').freeze
 
       def self.release_gem_path(version)
@@ -142,7 +144,6 @@ module CovLoupe
           text.gsub(/\S/, has_code ? 'x' : ' ')
         end
       end
-      private_class_method :mask_code_and_comments
     end
   end
 end

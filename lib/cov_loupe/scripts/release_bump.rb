@@ -53,16 +53,56 @@ module CovLoupe
         print_next_steps(previous_version)
       end
 
-      # Puts the release heading below the Unreleased one, moving any annotation, such as
-      # "(Breaking)", to the release heading.
+      # Puts the release heading below the Unreleased one (leaving the placeholder
+      # under Unreleased and stripping any leftover placeholder from the finalized
+      # section), moving any annotation, such as "(Breaking)", to the release heading.
       private def insert_release_heading(notes_source, unreleased_range)
         heading = notes_source[unreleased_range]
         annotation = heading.delete_prefix('## Unreleased').strip
         suffix = annotation.empty? ? '' : " #{annotation}"
         carriage_return = heading.end_with?("\r") ? "\r" : ''
         newline = "#{carriage_return}\n"
-        replacement = "## Unreleased#{newline}#{newline}## v#{@version}#{suffix}#{carriage_return}"
-        notes_source.dup.tap { |notes| notes[unreleased_range] = replacement }
+        placeholder = ReleaseMetadata::UNRELEASED_PLACEHOLDER
+        replacement = "## Unreleased#{newline}#{newline}#{placeholder}#{newline}#{newline}" \
+                      "## v#{@version}#{suffix}#{carriage_return}"
+
+        before = notes_source[0...unreleased_range.begin]
+        after = strip_placeholder_from_section(notes_source[unreleased_range.end..])
+        "#{before}#{replacement}#{after}"
+      end
+
+      # Remove any placeholder line (plus one adjacent blank line) from the section
+      # immediately following the Unreleased heading, preserving line endings and
+      # ignoring placeholders or headings inside comments/fenced code blocks.
+      private def strip_placeholder_from_section(after_heading)
+        leading_nl = after_heading.start_with?("\n") ? "\n" : ''
+        rest = leading_nl.empty? ? after_heading : after_heading[1..]
+        return after_heading if rest.empty?
+
+        lines = rest.lines
+        masked_lines = ReleaseMetadata.mask_code_and_comments(rest).lines
+        end_idx = masked_lines.index { |line| line.match?(ReleaseMetadata::SECTION_HEADING) } || lines.length
+        cleaned = remove_placeholder_lines(lines[0...end_idx], masked_lines[0...end_idx])
+        "#{leading_nl}#{(cleaned + lines[end_idx..]).join}"
+      end
+
+      private def remove_placeholder_lines(section, masked_section)
+        result = []
+        idx = 0
+        while idx < section.length
+          if masked_section[idx].strip == ReleaseMetadata::UNRELEASED_PLACEHOLDER
+            if idx + 1 < section.length && section[idx + 1].strip.empty?
+              idx += 2
+            else
+              result.pop if idx + 1 == section.length && result.last&.strip&.empty?
+              idx += 1
+            end
+          else
+            result << section[idx]
+            idx += 1
+          end
+        end
+        result
       end
 
       private def verify_version_progression!(current_version, notes_source)
