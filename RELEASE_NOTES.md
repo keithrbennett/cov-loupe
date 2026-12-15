@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+_No entries yet._
+
+## v7.0.1
+
 ### Bug Fixes
 
 - **Fixed false-positive `length_mismatch` staleness for files without a trailing newline.**
