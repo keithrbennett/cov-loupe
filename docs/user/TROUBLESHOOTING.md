@@ -140,6 +140,29 @@ using one of them.
 **Recommendation:** Keep `SimpleCov.root` consistent across suites and avoid manual path rewriting
 when merging results.
 
+### Large `coverage.json` files (SimpleCov history)
+
+Starting with SimpleCov 1.2, SimpleCov records run history in `coverage/.history.json` and also
+embeds that history under the top-level `"history"` key in `coverage.json`. Each entry stores
+summary percentages for every tracked file, capped by default at 100 runs (`history_limit`).
+
+`cov-loupe` does not use `"history"`, but it parses the entire `coverage.json` document with
+Ruby's `JSON.parse` on load before discarding everything except `"coverage"` and `"meta"`. (In
+MCP mode, the parsed coverage data is cached until `coverage.json` changes; in CLI mode, each
+invocation parses the file.) In repositories with thousands of files, 100 runs of per-file
+history can grow `coverage.json` significantly and add load time and transient memory usage.
+
+If you do not use SimpleCov's history feature—or only need a shorter window—configure
+`history_limit` in `SimpleCov.start`:
+
+```ruby
+SimpleCov.start do
+  history_limit 10 # keep only the last 10 runs
+  # or:
+  history_limit 0  # disable history tracking completely
+end
+```
+
 ## Logging Target Issues
 
 cov-loupe probes file-based logging targets when the logger is initialized. If

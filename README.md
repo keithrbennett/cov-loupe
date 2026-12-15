@@ -225,6 +225,8 @@ To combine coverage from separate CI jobs, save each job's `coverage/.resultset.
 
 `cov-loupe` does not depend on the `simplecov` gem and never loads it. It reads `coverage.json` written by SimpleCov 1.x, which is already merged across suites. On load it checks the file's `meta.schema_version` (SimpleCov's output format version, e.g. `"1.0"`) and rejects a missing value or a major version other than 1 with an error naming the file and the value found. That includes `coverage.json` files written for SimpleCov 0.x by the separate `simplecov_json_formatter` gem, which carry no `schema_version`. It also rejects a file that lists source files but has line coverage for none of them, as written when SimpleCov runs with `disable_coverage :line`, since cov-loupe reports line coverage only.
 
+**Performance note for large repositories:** SimpleCov 1.2+ embeds up to 100 runs of per-file summary history in `coverage.json` by default. `cov-loupe` parses the full file on load before discarding the unused `"history"` section, so on very large repositories you may want to lower or disable SimpleCov's `history_limit` (see [Large `coverage.json` files](docs/user/TROUBLESHOOTING.md#large-coveragejson-files-simplecov-history)).
+
 ## Requirements
 
 - **Ruby >= 3.3** (the oldest Ruby that has not reached end of life)
