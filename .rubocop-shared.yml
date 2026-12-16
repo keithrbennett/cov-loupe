@@ -9,12 +9,23 @@ AllCops:
   TargetRubyVersion: 3.3
   NewCops: enable
   SuggestExtensions: false
+  Exclude:
+    - 'agent-council-reports/**/*'
+    - 'coverage/**/*'
+    - 'node_modules/**/*'
+    - 'pkg/**/*'
+    - 'tmp/**/*'
+    - 'untracked/**/*'
+    - 'vendor/**/*'
 
 Layout/ArgumentAlignment:
   EnforcedStyle: with_fixed_indentation
 
 Layout/ArrayAlignment:
   EnforcedStyle: with_fixed_indentation
+
+Layout/CaseIndentation:
+  Enabled: false
 
 Layout/ClosingHeredocIndentation:
   Enabled: false
@@ -55,7 +66,7 @@ Layout/MultilineOperationIndentation:
   EnforcedStyle: indented
 
 Layout/LineEndStringConcatenationIndentation:
-  EnforcedStyle: indented
+  Enabled: false
 
 Layout/LineLength:
   Max: 110
@@ -165,7 +176,19 @@ RSpec/NestedGroups:
 RSpec/DescribeClass:
   Enabled: false
 
+RSpec/DescribeMethod:
+  Enabled: false
+
+RSpec/IndexedLet:
+  Enabled: false
+
 RSpec/MessageSpies:
+  Enabled: false
+
+RSpec/SpecFilePathFormat:
+  Enabled: false
+
+RSpec/VerifiedDoubleReference:
   Enabled: false
 
 RSpec/VerifiedDoubles:
@@ -192,10 +215,16 @@ Style/ClassAndModuleChildren:
 Style/Documentation:
   Enabled: false
 
+Style/DoubleNegation:
+  Enabled: false
+
 Style/EmptyElse:
   Enabled: false
 
 Style/EmptyMethod:
+  Enabled: false
+
+Style/EmptyStringInsideInterpolation:
   Enabled: false
 
 Style/EndlessMethod:
@@ -205,6 +234,9 @@ Style/SpecialGlobalVars:
   EnforcedStyle: use_english_names
 
 Style/FetchEnvVar:
+  Enabled: false
+
+Style/FormatStringToken:
   Enabled: false
 
 Style/FrozenStringLiteralComment:
@@ -226,10 +258,16 @@ Style/LambdaCall:
 Style/MethodDefParentheses:
   Enabled: false
 
+Style/MultilineBlockChain:
+  Enabled: false
+
 Style/MultilineTernaryOperator:
   Enabled: false
 
 Style/NumericPredicate:
+  Enabled: false
+
+Style/ParallelAssignment:
   Enabled: false
 
 Style/ParenthesesAroundCondition:
@@ -243,6 +281,12 @@ Style/PercentLiteralDelimiters:
     '%i': '[]'
     '%I': '[]'
 
+Style/RedundantConstantBase:
+  Enabled: false
+
+Style/RedundantFormat:
+  Enabled: false
+
 Style/RedundantReturn:
   Enabled: true
   AllowMultipleReturnValues: true
@@ -255,6 +299,12 @@ Style/RescueStandardError:
 
 Style/SingleLineMethods:
   AllowIfMethodIsEmpty: false
+
+Style/StderrPuts:
+  Enabled: false
+
+Style/StringConcatenation:
+  Enabled: false
 
 # Style/Lambda enforces `->` (proc literal) over `lambda`. Style/SymbolProc would
 # then suggest converting `->(x) { x.foo }` back to `lambda(&:foo)`, which
@@ -271,6 +321,9 @@ Style/StringLiteralsInInterpolation:
 
 Style/SymbolArray:
   EnforcedStyle: percent
+
+Style/TernaryParentheses:
+  Enabled: false
 
 Style/WordArray:
   EnforcedStyle: percent

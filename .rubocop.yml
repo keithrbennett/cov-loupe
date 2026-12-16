@@ -4,52 +4,13 @@ inherit_from:
 
 AllCops:
   Exclude:
-    - 'vendor/**/*'
-    - 'tmp/**/*'
-    - 'coverage/**/*'
     - 'bin/**/*'
-    - 'node_modules/**/*'
     - 'screencast/**/*'
     - 'spec/fixtures/**/*'
-    - 'untracked/**/*'
-
-Layout/CaseIndentation:
-  Enabled: false
-
-Layout/LineEndStringConcatenationIndentation:
-  Enabled: false
-
-RSpec/DescribeMethod:
-  Enabled: false
-
-RSpec/IndexedLet:
-  Enabled: false
 
 RSpec/Output:
   Exclude:
     - spec/spec_helper.rb
-
-RSpec/SpecFilePathFormat:
-  Enabled: false
-
-RSpec/VerifiedDoubleReference:
-  Enabled: false
-
-Style/AccessModifierDeclarations:
-  Enabled: true
-  EnforcedStyle: inline
-
-Style/DoubleNegation:
-  Enabled: false
-
-Style/EmptyStringInsideInterpolation:
-  Enabled: false
-
-Style/FetchEnvVar:
-  Enabled: false
-
-Style/FormatStringToken:
-  Enabled: false
 
 Style/KeywordParametersOrder:
   Enabled: true
@@ -57,24 +18,3 @@ Style/KeywordParametersOrder:
     - 'lib/cov_loupe/tools/**/*.rb'
     - 'lib/cov_loupe/file_tool.rb'
     - 'spec/support/mcp_runner.rb'
-
-Style/MultilineBlockChain:
-  Enabled: false
-
-Style/ParallelAssignment:
-  Enabled: false
-
-Style/RedundantConstantBase:
-  Enabled: false
-
-Style/RedundantFormat:
-  Enabled: false
-
-Style/StderrPuts:
-  Enabled: false
-
-Style/StringConcatenation:
-  Enabled: false
-
-Style/TernaryParentheses:
-  Enabled: false
