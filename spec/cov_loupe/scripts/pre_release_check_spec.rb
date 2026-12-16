@@ -234,7 +234,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
       allow(version_file).to receive(:read).with(encoding: 'UTF-8')
         .and_return("module CovLoupe\n  VERSION = '7.1.0.pre.1'\nend")
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
-        .and_return("## Unreleased\n\n- Pending change\n")
+        .and_return("## v7.1.0.pre.1 (Unreleased)\n\n- Pending change\n")
 
       _result, _out, err = capture_io do
         expect { script.call }.to raise_error(SystemExit)
@@ -254,17 +254,17 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
       )
       mock_command(gem_build_command, '')
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
-        .and_return("## v1.2.3\n\n- Release changes\n\n## Unreleased\n\n- Future change\n")
+        .and_return("## v1.2.3\n\n- Release changes\n\n## v1.2.4 (Unreleased)\n\n- Future change\n")
 
       _result, _out, err = capture_io { script.call }
 
-      expect(err).to include("still has content under '## Unreleased'")
+      expect(err).to include("still has content under an '(Unreleased)' heading")
     end
 
     it 'aborts if the release notes section is empty' do
       mock_commands(git_clean_commands + tag_check_commands)
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
-        .and_return("## Unreleased\n\n## v1.2.3\n\n## v1.2.2\n\n- Old\n")
+        .and_return("## v1.2.4 (Unreleased)\n\n## v1.2.3\n\n## v1.2.2\n\n- Old\n")
 
       _result, _out, err = capture_io do
         expect { script.call }.to raise_error(SystemExit)
@@ -272,7 +272,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
 
       expect(err).to include('RELEASE_NOTES.md section for v1.2.3 is empty',
         'consolidate notes from any earlier v1.2.3 prerelease sections')
-      expect(err).not_to include("still under '## Unreleased'")
+      expect(err).not_to include("still under an '(Unreleased)' heading")
     end
 
     it 'aborts if the release notes section has only subheadings and comments' do
@@ -305,13 +305,13 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
     it 'mentions Unreleased when the release section is empty but Unreleased has notes' do
       mock_commands(git_clean_commands + tag_check_commands)
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
-        .and_return("## Unreleased\n\n- Pending\n\n## v1.2.3\n\n## v1.2.2\n")
+        .and_return("## v1.2.4 (Unreleased)\n\n- Pending\n\n## v1.2.3\n\n## v1.2.2\n")
 
       _result, _out, err = capture_io do
         expect { script.call }.to raise_error(SystemExit)
       end
 
-      expect(err).to include("Notes are still under '## Unreleased'; move them under '## v1.2.3'.")
+      expect(err).to include("Notes are still under an '(Unreleased)' heading; move them under '## v1.2.3'.")
     end
 
     it 'aborts with release:bump guidance before release notes when the tag already exists locally' do
@@ -321,7 +321,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
         [[['git', 'tag', '-l', 'v1.2.3'], "v1.2.3\n"]]
       )
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
-        .and_return("## Unreleased\n\n- Pending\n\n## v1.2.3\n\n- Released\n")
+        .and_return("## v1.2.4 (Unreleased)\n\n- Pending\n\n## v1.2.3\n\n- Released\n")
 
       _result, out, err = capture_io do
         expect { script.call }.to raise_error(SystemExit)
@@ -334,7 +334,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
         )
         expect(release_notes).not_to have_received(:read)
         expect(out).not_to include('Release notes found')
-        expect(err).not_to include("still has content under '## Unreleased'")
+        expect(err).not_to include("still has content under an '(Unreleased)' heading")
         expect(Open3).not_to have_received(:capture3).with(*ci_list_command(head_sha))
       end
     end
@@ -436,7 +436,7 @@ RSpec.describe CovLoupe::Scripts::PreReleaseCheck do
       allow(Open3).to receive(:capture3).and_call_original
       mock_commands(git_clean_commands + tag_check_commands)
       allow(release_notes).to receive(:read).with(encoding: 'UTF-8')
-        .and_return("## Unreleased\n\n- Changes\n")
+        .and_return("## v1.2.3 (Unreleased)\n\n- Changes\n")
 
       _result, _out, err = capture_io do
         expect { script.call }.to raise_error(SystemExit)

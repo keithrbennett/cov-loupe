@@ -2,11 +2,6 @@
 
 [Back to main README](README.md)
 
-
-## Unreleased
-
-_No entries yet._
-
 ## v7.0.1
 
 ### Bug Fixes

@@ -53,20 +53,18 @@ Before preparing a release, run `bundle exec rake "release:bump[VERSION]"`, repl
 
 - validates that the version is well-formed, at least the current `VERSION`, and newer
   than the latest released heading in `RELEASE_NOTES.md`, then updates `lib/cov_loupe/version.rb`
-- inserts a `## vVERSION` heading directly below `## Unreleased` in `RELEASE_NOTES.md`
-  (stripping any leftover `_No entries yet._` placeholder from the section being finalized),
-  so the existing unreleased notes move under the new heading, and leaves `_No entries yet._`
-  under `## Unreleased` for the next round of changes; `bin/pre-release-check` ignores the
-  placeholder under `## Unreleased` and rejects a placeholder-only finalized section; an
-  annotation on the unreleased heading, such as `## Unreleased (Breaking)`, moves to the new
-  heading (`## v7.0.0 (Breaking)`)
+- replaces the `## vX.Y.Z (Unreleased)` heading in `RELEASE_NOTES.md` with `## vVERSION`
+  (stripping any leftover `_No entries yet._` placeholder from the section being finalized);
+  `bin/pre-release-check` ignores the placeholder under an `(Unreleased)` heading and rejects
+  a placeholder-only finalized section; an annotation on the unreleased heading, such as
+  `## v7.0.0 (Unreleased) (Breaking)`, is preserved on the new heading (`## v7.0.0 (Breaking)`)
 - prints the diff command and the commit, push, and check commands to run next
 - for a major release (the major version increased, or the version is a stable `X.0.0`,
   as when finalizing `X.0.0.pre.N`), reminds you of the extra documentation work
 
 It stops if the version is invalid, older than the current `VERSION` (or the current
 `VERSION` is itself invalid), or not newer than the latest release heading in
-`RELEASE_NOTES.md`; if the `Unreleased` heading is missing or duplicated; or if the
+`RELEASE_NOTES.md`; if the `(Unreleased)` heading is missing or duplicated; or if the
 release heading already exists. If the finalized section is empty (for example, when
 finalizing `X.Y.Z.pre.N` into `X.Y.Z` while the notes still live under
 `## vX.Y.Z.pre.N`), `release:bump` prints a warning and `bin/pre-release-check` aborts
@@ -251,9 +249,15 @@ gem push "pkg/release/cov-loupe-$VERSION.gem"
     - Update your own projects to use new version
     - Test integration
 
-- [ ] **Prepare for next release**:
-    - `release:bump` already leaves an empty `## Unreleased` section in RELEASE_NOTES.md
-    - Consider bumping to next pre-release version if starting new development cycle
+- [ ] **Start the next version**: Right after publishing a final (non-prerelease) version, bump `VERSION` to the next patch prerelease (for example, `7.0.1` → `7.0.2.pre`) and add a `## v7.0.2 (Unreleased)` heading to `RELEASE_NOTES.md`, so local development builds are distinct from the released gem:
+```bash
+bundle exec rake release:start_next
+git --no-pager diff
+git add -u
+git commit -m "Start development on 7.0.2.pre"
+git push origin main
+```
+    - If the next release turns out to be a minor (or major) version instead of a patch, simply pass the target version to `release:bump` (or update the `(Unreleased)` heading in `RELEASE_NOTES.md` beforehand).
 
 ## Version Numbering
 

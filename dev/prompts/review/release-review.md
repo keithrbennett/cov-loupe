@@ -39,15 +39,16 @@ by `bin/pre-release-check`.
 
 ### 1. Establish the release state and target version
 
-- Read `VERSION` from `lib/cov_loupe/version.rb`, the `## Unreleased` section
-  of `RELEASE_NOTES.md`, and the newest `## v...` heading.
+- Read `VERSION` from `lib/cov_loupe/version.rb`, any `## v... (Unreleased)`
+  section of `RELEASE_NOTES.md`, and the newest finalized `## v...` heading.
 - Find the previous *stable* release tag (`git tag --sort=-v:refname`, ignoring
-  `.pre.` tags).
-- Decide whether the bump has been done. It **has** if the newest `## v...`
-  heading matches `VERSION`, is not already tagged, and `## Unreleased` is empty.
-  It **has not** if there is content under `## Unreleased`, or `VERSION` equals
-  an already-tagged release or a prerelease that is not the intended target.
-  If the state is ambiguous, say so and ask.
+  `.pre` / `.pre.` tags).
+- Decide whether the bump has been done. It **has** if the newest finalized
+  `## v...` heading matches `VERSION`, is not already tagged, and there is no
+  `(Unreleased)` heading with content. It **has not** if there is a
+  `## v... (Unreleased)` heading, or `VERSION` equals an already-tagged release
+  or a prerelease that is not the intended target. If the state is ambiguous,
+  say so and ask.
 - Determine the target version:
   - Bumped: the target is `VERSION`.
   - Not bumped: if the user named a target version, use it. Otherwise
@@ -66,7 +67,7 @@ by `bin/pre-release-check`.
 - Review `git --no-pager log --oneline <previous-stable-tag>..HEAD` and the
   diff of `lib/`, `exe/`, and `docs/`.
 - Compare against the release notes for this release: the `## v<target>`
-  section if bumped, or the `## Unreleased` section if not.
+  section if bumped, or the `## v... (Unreleased)` section if not.
 - List user-visible changes (CLI options, MCP tools, output formats, library
   API, error behavior, dependencies, Ruby version requirement) that are missing
   from the notes.
@@ -120,9 +121,10 @@ or an `origin/main` that matches `HEAD`):
 - Bump (if not done): give the exact command,
   `bundle exec rake "release:bump[<target>]"`, and say it should run after the
   documentation gaps found above are fixed or at least known, since the bump
-  moves the `## Unreleased` content under the new version heading.
+  finalizes the `## v... (Unreleased)` heading into `## v<target>`.
 - Commit and push, `bin/pre-release-check`, install test, tag at the built SHA,
-  push, `gem push`, GitHub release.
+  push, `gem push`, GitHub release, and (for a final release)
+  `bundle exec rake release:start_next`.
 
 ---
 

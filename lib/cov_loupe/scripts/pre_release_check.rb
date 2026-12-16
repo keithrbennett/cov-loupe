@@ -221,7 +221,7 @@ module CovLoupe
                   'subheadings, comments, and empty list items do not count); ' \
                   "#{ReleaseMetadata.empty_section_guidance(@version)} before releasing."
         if ReleaseMetadata.unreleased_content?(release_notes)
-          message += "\nNotes are still under '## Unreleased'; move them under '## #{@tag_name}'."
+          message += "\nNotes are still under an '(Unreleased)' heading; move them under '## #{@tag_name}'."
         end
         abort_with(message)
       end
@@ -230,7 +230,7 @@ module CovLoupe
         release_notes = ROOT.join('RELEASE_NOTES.md').read(encoding: 'UTF-8')
         return unless ReleaseMetadata.unreleased_content?(release_notes)
 
-        warn("WARNING: RELEASE_NOTES.md still has content under '## Unreleased'; " \
+        warn("WARNING: RELEASE_NOTES.md still has content under an '(Unreleased)' heading; " \
              "review whether it belongs in #{@tag_name}.")
       end
 

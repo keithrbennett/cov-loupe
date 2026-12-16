@@ -85,12 +85,13 @@ end
 require_relative 'lib/cov_loupe/scripts/pre_release_check'
 require_relative 'lib/cov_loupe/scripts/release_bump'
 require_relative 'lib/cov_loupe/scripts/release_smoke_test'
+require_relative 'lib/cov_loupe/scripts/release_start_next'
 require_relative 'lib/cov_loupe/scripts/latest_ci_status'
 require_relative 'lib/cov_loupe/scripts/setup_doc_server'
 require_relative 'lib/cov_loupe/scripts/start_doc_server'
 
 namespace :release do
-  desc 'Set the gem version and add its heading below Unreleased in the release notes'
+  desc 'Set the gem version and finalize its (Unreleased) heading in the release notes'
   task :bump, [:version] do |_task, args|
     CovLoupe::Scripts::ReleaseBump.new(args[:version]).call
   end
@@ -105,6 +106,11 @@ namespace :release do
     'pkg/release/cov-loupe-<VERSION>.gem built by bin/pre-release-check)'
   task :smoke_test, [:gem_file] do |_task, args|
     CovLoupe::Scripts::ReleaseSmokeTest.new(args[:gem_file]).call
+  end
+
+  desc 'Bump VERSION to the next patch .pre and add an (Unreleased) heading to RELEASE_NOTES.md'
+  task :start_next do
+    CovLoupe::Scripts::ReleaseStartNext.new.call
   end
 end
 

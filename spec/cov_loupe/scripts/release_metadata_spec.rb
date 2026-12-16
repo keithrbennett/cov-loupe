@@ -91,6 +91,11 @@ RSpec.describe CovLoupe::Scripts::ReleaseMetadata do
       expect(described_class.release_heading?("## v7.1.0.pre.1\n", '7.1.0')).to be(false)
     end
 
+    it 'does not match an unreleased heading for the version' do
+      expect(described_class.release_heading?("## v7.1.0 (Unreleased)\n", '7.1.0')).to be(false)
+      expect(described_class.release_heading?("## v7.1.0 (Unreleased) (Breaking)\n", '7.1.0')).to be(false)
+    end
+
     {
       'a comment'                                      => "<!--\n## v7.1.0\n-->\n",
       'a fenced code block'                            => "```markdown\n## v7.1.0\n```\n",
@@ -115,38 +120,51 @@ RSpec.describe CovLoupe::Scripts::ReleaseMetadata do
     end
   end
 
+  describe '.release_heading_index' do
+    it 'returns the character index of the finalized heading ignoring comments and code blocks' do
+      source = "<!--\n## v7.1.0\n-->\n\n```\n## v7.1.0\n```\n\n## v7.1.0 (Unreleased)\n\n## v7.1.0\n"
+      index = described_class.release_heading_index(source, '7.1.0')
+      expect(source[index..]).to eq("## v7.1.0\n")
+    end
+
+    it 'returns nil when the version has no finalized heading' do
+      expect(described_class.release_heading_index("## v7.1.0 (Unreleased)\n", '7.1.0')).to be_nil
+    end
+  end
+
   describe '.unreleased_content?' do
     it 'returns false when there is no Unreleased heading' do
       expect(described_class.unreleased_content?("# Release Notes\n\n## v7.1.0\n")).to be(false)
     end
 
     it 'returns false when the Unreleased section is empty' do
-      source = "## Unreleased\n\n## v7.0.0\n\n- Old change\n"
+      source = "## v7.1.0 (Unreleased)\n\n## v7.0.0\n\n- Old change\n"
       expect(described_class.unreleased_content?(source)).to be(false)
     end
 
     it 'returns false when the Unreleased section has only blank lines' do
-      source = "## Unreleased\n\n\n## v7.0.0\n"
+      source = "## v7.1.0 (Unreleased)\n\n\n## v7.0.0\n"
       expect(described_class.unreleased_content?(source)).to be(false)
     end
 
     it 'returns true when the Unreleased section has content' do
-      source = "## Unreleased\n\n- Pending change\n\n## v7.0.0\n"
+      source = "## v7.1.0 (Unreleased)\n\n- Pending change\n\n## v7.0.0\n"
       expect(described_class.unreleased_content?(source)).to be(true)
     end
 
     it 'returns true when the Unreleased section is the last section in the file' do
-      source = "## v7.0.0\n\n- Old change\n\n## Unreleased\n\n- Pending change\n"
+      source = "## v7.0.0\n\n- Old change\n\n## v7.1.0 (Unreleased)\n\n- Pending change\n"
       expect(described_class.unreleased_content?(source)).to be(true)
     end
 
     it 'returns false when the Unreleased section has only the placeholder line' do
-      source = "## Unreleased\n\n_No entries yet._\n\n## v7.0.0\n\n- Old change\n"
+      source = "## v7.1.0 (Unreleased)\n\n_No entries yet._\n\n## v7.0.0\n\n- Old change\n"
       expect(described_class.unreleased_content?(source)).to be(false)
     end
 
     it 'returns false when the Unreleased section has only placeholder subheadings and comments' do
-      source = "## Unreleased\n\n### Added\n\n<!-- add entries here -->\n\n## v7.0.0\n\n- Old change\n"
+      source = "## v7.1.0 (Unreleased)\n\n### Added\n\n<!-- add entries here -->\n\n" \
+               "## v7.0.0\n\n- Old change\n"
       expect(described_class.unreleased_content?(source)).to be(false)
     end
   end
@@ -159,12 +177,12 @@ RSpec.describe CovLoupe::Scripts::ReleaseMetadata do
 
   describe '.release_section_content?' do
     it 'returns true when the version section has non-blank content' do
-      source = "## Unreleased\n\n## v7.1.0\n\n- A change\n\n## v7.0.0\n"
+      source = "## v7.2.0 (Unreleased)\n\n## v7.1.0\n\n- A change\n\n## v7.0.0\n"
       expect(described_class.release_section_content?(source, '7.1.0')).to be(true)
     end
 
     it 'returns false when the version section is empty or only blank lines' do
-      source = "## Unreleased\n\n## v7.1.0\n\n\n## v7.0.0\n\n- Old change\n"
+      source = "## v7.2.0 (Unreleased)\n\n## v7.1.0\n\n\n## v7.0.0\n\n- Old change\n"
       expect(described_class.release_section_content?(source, '7.1.0')).to be(false)
     end
 
@@ -222,7 +240,7 @@ RSpec.describe CovLoupe::Scripts::ReleaseMetadata do
       'a code block in a list item'         => "- ```sh\n  ## setup\n  ```\n",
     }.each do |description, unreleased|
       it "finds the real section after #{description}" do
-        source = "## Unreleased\n\n#{unreleased}\n## v7.1.0\n\n%s" \
+        source = "## v7.2.0 (Unreleased)\n\n#{unreleased}\n## v7.1.0\n\n%s" \
                  "## v7.0.0\n\n- Old <!-- x -->\n\n```\nx\n```\n"
         results = ['', "- A change\n\n"].map do |notes|
           described_class.release_section_content?(format(source, notes), '7.1.0')
@@ -247,7 +265,7 @@ RSpec.describe CovLoupe::Scripts::ReleaseMetadata do
 
   describe '.latest_released_version' do
     it 'returns the highest valid released version across headings' do
-      source = "## Unreleased\n\n## v7.1.0.pre.1\n\n## v7.0.0 (Breaking)\n\n## v6.2.1\n"
+      source = "## v7.2.0 (Unreleased)\n\n## v7.1.0.pre.1\n\n## v7.0.0 (Breaking)\n\n## v6.2.1\n"
       expect(described_class.latest_released_version(source)).to eq(Gem::Version.new('7.1.0.pre.1'))
     end
 
@@ -257,7 +275,7 @@ RSpec.describe CovLoupe::Scripts::ReleaseMetadata do
     end
 
     it 'returns nil when no released headings exist' do
-      expect(described_class.latest_released_version("## Unreleased\n")).to be_nil
+      expect(described_class.latest_released_version("## v7.0.1 (Unreleased)\n")).to be_nil
     end
   end
 end

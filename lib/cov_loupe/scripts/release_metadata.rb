@@ -6,14 +6,21 @@ module CovLoupe
   module Scripts
     # @api private
     module ReleaseMetadata
+      ROOT = Pathname.new(__dir__).join('../../..').expand_path
+      VERSION_FILE = 'lib/cov_loupe/version.rb'
+      NOTES_FILE = 'RELEASE_NOTES.md'
       # Shape check: at least MAJOR.MINOR.PATCH, dot-separated. Gem::Version does the rest.
       VERSION_PATTERN = /\A\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*\z/
       VERSION_LINE = /^([ \t]*VERSION[ \t]*=[ \t]*)(['"])([^'"\r\n]+)\2/
       # What follows the name on a "##" heading: end of line, or whitespace and an annotation
       # such as "(Breaking)".
       HEADING_TAIL = /(?:[ \t]+[^\r\n]*)?\r?$/
-      UNRELEASED_HEADING = /^## Unreleased#{HEADING_TAIL.source}/
-      RELEASE_HEADING = /^## v(?<version>\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*)#{HEADING_TAIL.source}/
+      UNRELEASED_MARKER = /[ \t]+\(Unreleased\)/
+      NOT_UNRELEASED = /(?!#{UNRELEASED_MARKER.source}(?:[ \t]|\r?$))/
+      UNRELEASED_HEADING =
+        /^## v(?<version>\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*)#{UNRELEASED_MARKER.source}#{HEADING_TAIL.source}/
+      RELEASE_HEADING =
+        /^## v(?<version>\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*)#{NOT_UNRELEASED.source}#{HEADING_TAIL.source}/
       SECTION_HEADING = /^##(?:[ \t]|\r?$)/
       # Lower-level headings (e.g. a placeholder "### Breaking") are not release notes.
       SUBHEADING = /\A[ \t]{0,3}\#{3,6}(?:[ \t]|\r?$)/
@@ -76,12 +83,16 @@ module CovLoupe
       end
 
       # Matches "## v<version>" at end of line, or followed by whitespace and any
-      # annotation (e.g. "## v5.0.0 (Breaking)"). The version must be a whole token:
-      # "## v5.0.0.pre.1" does not match version "5.0.0", since the character right
-      # after it is neither whitespace nor end-of-line. This is intentional: a heading
-      # counts as "already released" for a version regardless of trailing prose.
+      # annotation (e.g. "## v5.0.0 (Breaking)"), excluding "(Unreleased)" headings.
+      # The version must be a whole token: "## v5.0.0.pre.1" does not match version
+      # "5.0.0", since the character right after it is neither whitespace nor end-of-line.
       def self.release_heading?(source, version)
         mask_code_and_comments(source).match?(release_heading_pattern(version))
+      end
+
+      # The character index of the finalized heading for the version, or nil if absent.
+      def self.release_heading_index(source, version)
+        mask_code_and_comments(source).index(release_heading_pattern(version))
       end
 
       def self.release_section_content?(source, version)
@@ -105,7 +116,7 @@ module CovLoupe
         versions.max
       end
 
-      # Offsets in source of each "## Unreleased" heading line (without its "\n").
+      # Offsets in source of each "## v<version> (Unreleased)" heading line (without its "\n").
       def self.unreleased_heading_ranges(source)
         mask_code_and_comments(source).to_enum(:scan, UNRELEASED_HEADING).map do
           match = Regexp.last_match
@@ -118,7 +129,7 @@ module CovLoupe
       end
 
       def self.release_heading_pattern(version)
-        /^## v#{Regexp.escape(version)}#{HEADING_TAIL.source}/
+        /^## v#{Regexp.escape(version)}#{NOT_UNRELEASED.source}#{HEADING_TAIL.source}/
       end
       private_class_method :release_heading_pattern
 

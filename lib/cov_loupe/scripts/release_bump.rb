@@ -7,7 +7,7 @@ module CovLoupe
   module Scripts
     # @api private
     class ReleaseBump
-      ROOT = Pathname.new(__dir__).join('../../..').expand_path
+      ROOT = ReleaseMetadata::ROOT
 
       def initialize(version)
         @version = version.to_s
@@ -29,9 +29,9 @@ module CovLoupe
           previous_version
         unreleased_ranges = ReleaseMetadata.unreleased_heading_ranges(notes_source)
         if unreleased_ranges.empty?
-          abort_with("No '## Unreleased' heading found in #{notes_file}")
+          abort_with("No '## vX.Y.Z (Unreleased)' heading found in #{notes_file}")
         elsif unreleased_ranges.size > 1
-          abort_with("Found #{unreleased_ranges.size} '## Unreleased' headings in #{notes_file}; " \
+          abort_with("Found #{unreleased_ranges.size} '(Unreleased)' headings in #{notes_file}; " \
                      'expected one')
         end
         abort_with("Release notes already contain a heading for v#{@version}") if
@@ -39,7 +39,7 @@ module CovLoupe
         verify_version_progression!(previous_version, notes_source)
 
         updated_version = ReleaseMetadata.replace_version(version_source, @version)
-        updated_notes = insert_release_heading(notes_source, unreleased_ranges.first)
+        updated_notes = finalize_release_heading(notes_source, unreleased_ranges.first)
 
         version_file.binwrite(updated_version)
         notes_file.binwrite(updated_notes)
@@ -53,18 +53,14 @@ module CovLoupe
         print_next_steps(previous_version)
       end
 
-      # Puts the release heading below the Unreleased one (leaving the placeholder
-      # under Unreleased and stripping any leftover placeholder from the finalized
-      # section), moving any annotation, such as "(Breaking)", to the release heading.
-      private def insert_release_heading(notes_source, unreleased_range)
+      # Finalizes the "(Unreleased)" heading into "## v<version>" (preserving any
+      # trailing annotation such as "(Breaking)" and stripping any leftover placeholder).
+      private def finalize_release_heading(notes_source, unreleased_range)
         heading = notes_source[unreleased_range]
-        annotation = heading.delete_prefix('## Unreleased').strip
-        suffix = annotation.empty? ? '' : " #{annotation}"
         carriage_return = heading.end_with?("\r") ? "\r" : ''
-        newline = "#{carriage_return}\n"
-        placeholder = ReleaseMetadata::UNRELEASED_PLACEHOLDER
-        replacement = "## Unreleased#{newline}#{newline}#{placeholder}#{newline}#{newline}" \
-                      "## v#{@version}#{suffix}#{carriage_return}"
+        annotation = heading.sub(/\A## v\S+[ \t]+\(Unreleased\)/, '').strip
+        suffix = annotation.empty? ? '' : " #{annotation}"
+        replacement = "## v#{@version}#{suffix}#{carriage_return}"
 
         before = notes_source[0...unreleased_range.begin]
         after = strip_placeholder_from_section(notes_source[unreleased_range.end..])
